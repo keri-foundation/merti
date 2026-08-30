@@ -104,6 +104,25 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         enough that this is an acceptable answer. Families where a verifier must genuinely check
         current status (org-vet at LoA 2 and above, anything slaved to a foreign status list) are the
         deliberate exceptions and carry a registry.
+      children:
+
+        The substrate cannot issue registry-free = [~73lp] tension:
+          id: 3y4oko
+          why: >
+            The decision above is half unreachable today. heti's issuance surface hangs `issue` off a
+            `Registry` and builds every ACDC with `rd` present by recorded decision (heti this.i
+            @2ce9tr0y, @89kk7cft; heti src/heti/anchored/produce/registries.py:113), so merti cannot
+            currently mint the rd-less credential @pxfdnc calls for. The short-lived half stands and
+            carries most of the value; the registry-free half does not, and issuing anyway means every
+            issuance is a publicly visible, timestamped event on an unblinded registry (@895yr58n) —
+            which is the leak @g3lxeo exists to avoid, arriving through the substrate rather than
+            through a design choice. Three ways out, none taken yet: accept registry-bound issuance and
+            mitigate the correlation some other way; keep the default and ask heti for rd-less issuance,
+            which the ACDC spec permits and which correlation minimization is the textbook argument for;
+            or hold the default and let it block. Recorded as a tension rather than resolved because the
+            answer belongs with heti's maintainers as much as with merti's, and because a decision node
+            here would assert an agreement that does not exist. Found before any code was written, which
+            is the rhythm in @zwvdsj working as intended.
 
     The human flow is designed before the intent that constrains it = decision:
       id: zwvdsj
