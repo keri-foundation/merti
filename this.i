@@ -1,0 +1,122 @@
+# merti — Intent Tree (this.i)
+#
+# Source of truth for this repo's intentions and the decisions that follow. Code and docs/ are
+# derived from it. Format: dhh1128/intent node tree; see bakobo/dev/methodology.md.
+# Node key line:  Name = [marks...] type:   (types: goal | decision | constraint | tension | deviation)
+# id: opaque base32 [a-z2-7]{6,12}, never a semantic label.  why: meets the rebuttal-surface standard.
+
+Issue credentials for ceremonies an automated oracle can judge = goal:
+  id: aczvhn
+  why: >
+    merti is a service where any party can bind a credential to an AID it controls by passing a
+    ceremony that software, not a person, can judge: prove you can read this email, write this DNS
+    record, answer this challenge. The thing being built is the ceremony-independent frame — bind an
+    AID, accept terms, present evidence, receive an ACDC — so that the second credential type is a
+    plugin rather than a project. Rejected building one credential type well as a standalone tool:
+    the corpus in bakobo/schema already holds several ceremonies that differ only in their oracle
+    (proof-of-control across email/SMS/DNS/web, org-vet at LoA 1), and a tool per ceremony would
+    reimplement the AID binding, the terms, the audit trail and the issuance every time. Accepted
+    tradeoff: the first credential costs more than it would alone, and the abstraction is being
+    designed from one example plus a corpus read, so it will be wrong somewhere.
+  children:
+
+    Infrastructure and dogfood, not a product = decision:
+      id: ib23aw
+      why: >
+        merti is not a product and deliberately does not
+        open as a product concept or run the discovery gauntlet (founder disposition,
+        2026-08-30). Its purposes are to learn and to make better ecosystem demos. Rejected framing
+        it as a product: demand for a Bakobo-issued
+        proof-of-control credential is unevidenced, and pretending otherwise would import a
+        justification burden that buys nothing here. Accepted tradeoff: with no external user,
+        nothing external forces the scope to stay honest, so the discipline has to come from the
+        milestones. Consequence that runs through every decision below: the verify side and the
+        holder's import path are first-class, because a credential nobody can receive cannot be
+        demonstrated to anyone.
+
+    One repo for the service and its web surface = decision:
+      id: ic7df6
+      why: >
+        The falcon service and the React app that drives it live in one repo, and the credential
+        schemas plus their governance frameworks live in bakobo/schema, which already exists for
+        exactly that and already enforces SAID integrity, registry consistency and example
+        validation in CI. Rejected a monorepo for the whole initiative: every Bakobo repo carries
+        its own this.i, CI and coverage gate, and there is no precedent for a shared one. Rejected
+        splitting service from UI: that buys a versioned API contract between two things that always
+        deploy together, at the cost of maintaining it forever — a sibling Bakobo repo is the precedent for the
+        other direction, one repo holding a Python core beside a Java SPI because they are one
+        deliverable. The oracle connectors stay inside the service until a second consumer exists
+        (extract at the second pattern). Accepted tradeoff: when the ceremony framework does turn out
+        to be library-shaped, extracting it will be a real refactor rather than a move.
+
+    heti is the substrate, and merti is not part of it = decision:
+      id: pn42me
+      why: >
+        merti consumes heti and does not extend it. heti holds no policy seam at all (heti this.i
+        @3pszqp: verification plus business logic is a different verb with a different owner), and
+        merti is entirely policy — which ceremony proves what, at which assurance, on what terms.
+        Rejected adding the ceremony machinery to heti as a module: it would put the first policy
+        into a library whose recorded doctrine excludes policy, which is the argument bakobo/arf-interop
+        already made for its own separation. Rejected building on imbu, the closest relative and the
+        eventual home for the admission half: imbu's challenge verdict cannot yet be satisfied
+        (imbu tick 2m23), and it was private when this was decided, while merti wants to be visible to the ecosystem it
+        demonstrates to. Accepted tradeoff: merti implements its own front door now and converges on
+        imbu's admission layer later, which means one deliberate duplication.
+
+    Python falcon service, React SPA served as static assets = decision:
+      id: 3f6dcl
+      why: >
+        The service is Python 3.14 on falcon and waitress, matching bakobo/witness; the web surface is
+        Vite + React + TypeScript, built to static assets the falcon process serves. Rejected an SSR
+        framework (Next.js and the like): it puts a Node runtime in production beside the Python one,
+        and a ceremony sitting behind a bot filter has no SEO or first-paint argument to pay for that.
+        an existing KERI agent service's web front end is the closest reference worth lifting from — RTK Query
+        with OpenAPI codegen off the service's own spec, react-intl, vitest and playwright — but not
+        its MUI and Redux, which are heavy for a four-screen ceremony and carry a templated default
+        look. Accepted tradeoff: no server-side rendering, and the frontend toolchain is a second
+        language and test runner in one repo.
+
+    The privacy architecture is built now, not retrofitted = constraint:
+      id: g3lxeo
+      why: >
+        A self-serve issuing site sees AID, email, phone, domain, document, address and timing, joined
+        by the ceremony that produced them — a correlation honeypot by construction, and the live C1
+        (empowerment, not extraction) objection already recorded against a proposed
+        interop-reissuer. So: a distinct issuer facet per credential family; no account table; evidence
+        digests retained rather than evidence; no cross-ceremony join key; and a retention schedule
+        published in each governance framework. Rejected deferring this until a phase that needs it:
+        phase 1 barely needs any of it, which is exactly why it would be skipped, and a later
+        vendor-backed phase that arrives holding years of joined ceremony records negotiates its
+        regulatory position from a much worse place. Accepted tradeoff: more machinery than the first
+        credential justifies, and some of it will look like ceremony until the second one lands.
+
+    Short-lived and registry-free by default = decision:
+      id: pxfdnc
+      why: >
+        Credentials expire and are re-earned rather than being long-lived and revoked, so the default
+        issuance is rd-less with no registry behind it. Control of an email address or a phone number
+        decays, and a credential that expires in weeks tells the truth about that. It also keeps a
+        leak off the table: heti ships produce-side registries unblinded (heti this.i @895yr58n), so a
+        registry-bound issuance is a publicly visible, timestamped event even when the ACDC itself
+        never leaves the holder. Rejected registry-binding everything for uniformity. Accepted
+        tradeoff: a credential cannot be withdrawn early — if merti learns an issuance was wrong, the
+        remedy is to wait out the expiry and refuse the renewal, so validity windows have to be short
+        enough that this is an acceptable answer. Families where a verifier must genuinely check
+        current status (org-vet at LoA 2 and above, anything slaved to a foreign status list) are the
+        deliberate exceptions and carry a registry.
+
+    The human flow is designed before the intent that constrains it = decision:
+      id: zwvdsj
+      why: >
+        For merti the flow is the architecture: the product is a stranger walking a sequence of steps
+        while holding cryptographic material they may not understand, and whether they can finish
+        determines the state machine, the error taxonomy and whether a demo lands at all. So each
+        ceremony gets a written walkthrough in docs/ — the happy path in the words the person reads,
+        plus the ways it breaks — reviewed adversarially as prose, before the decisions it constrains
+        are recorded here. Rejected relying on bakobo/dev's human-surface lens alone: it is a good
+        lens and it stays, but its steps inventory rendered views and quote offenders by path:line, so
+        it cannot fire until a surface exists, by which time the sequence is fixed. It also grades how
+        well the surface serves someone who can get through, and never asks what the person had to
+        already have, know or install to start. Accepted tradeoff: a design artifact that is prose
+        rather than code can drift from what ships, so the walkthrough is only true until the
+        prototype contradicts it, and then it gets corrected rather than quietly abandoned.
