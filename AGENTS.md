@@ -60,15 +60,19 @@ later need to know *why*) may skip intent entirely — just delete `this.i.seed`
 
 ## Testing Protocol
 
-This repository appears to have no test suite yet. Before writing feature code
-or fixing bugs, propose an appropriate testing framework for this project type
-and add a single trivially-passing test to confirm the setup works. In the
-same commit, propose to change AGENTS.md to replace this instruction with one
-that instructs agents to follow strict TDD from now on: write failing tests
-that capture happy path and edge cases/unhappy paths for each requirement,
-observe them fail, implement until tests pass, never checkin without proving
-that all tests pass, aim for 100% of all new code, and always leave existing
-code better tested than it was before you touched it.
+Strict TDD, from here on. For each requirement, write the failing tests first —
+happy path *and* the edge and unhappy paths — observe them fail, then implement
+until they pass. Never check in without proving the whole suite passes. New code
+is covered to 100% of branches, which is a gate in `pyproject.toml`
+(`--cov-fail-under=100`), not an aspiration; a gap needs an approved `deviation:`
+node in `this.i`. Always leave existing code better tested than you found it.
+
+The commands:
+
+```sh
+uv sync          # create the venv and install deps (incl. dev)
+uv run pytest    # the suite, with the branch-coverage gate
+```
 
 ## CI and Documentation
 

@@ -1,0 +1,104 @@
+"""merti's error codes.
+
+Every code is minted here as a module-scope literal, per ``dev/standards/error-codes.md``: the
+sorter says whether it defeats an intention, the descriptor says what kind of obstacle it was, and
+the trailing disposition says whether trying again could help.
+
+Two boundaries worth stating, because both are places a reader would reasonably expect a code that
+is not here. **heti owns its own failures.** When the identifier port is a real heti adapter, a
+resolution that reaches a host but establishes no key history raises heti's ``e.state.missing.kel.r``
+and a non-transferable AID raises its ``e.feature.unsupported.aid.nontrans.f``; merti surfaces those
+rather than re-minting them (``docs/ceremony-email.md``). **A missing ceremony and an expired one
+share one code.** Distinguishing them would tell a stranger that some AID had a ceremony here, which
+is exactly the correlation the privacy posture refuses (``this.i`` @g3lxeo).
+"""
+
+from __future__ import annotations
+
+from bakobo.errors import ErrorCode
+
+OOBI_MALFORMED = ErrorCode(
+    "e.input.format.oobi.f",
+    "That does not look like an OOBI.",
+    detail="The value submitted as an OOBI is not a web address that names an identifier.",
+    hint="An OOBI is a URL, and it usually ends with your AID prefix. Your tooling prints one "
+         "for you — you do not compose it by hand.",
+)
+
+OOBI_UNREACHABLE = ErrorCode(
+    "e.env.oobi.unreachable.r",
+    "I could not reach the address in that OOBI.",
+    detail="Nothing answered at the address in the OOBI for {oobi}.",
+    args=("oobi",),
+    hint="The host may be down. Try again in a few minutes, and check that your witnesses are "
+         "running.",
+)
+
+CHALLENGE_SIG_MISMATCH = ErrorCode(
+    "e.proof.challenge.sig.f",
+    "That signature does not verify against your identifier.",
+    detail="The signature offered for {aid} does not verify against the key history I resolved "
+           "for it.",
+    args=("aid",),
+    hint="Confirm you signed the exact bytes I showed you, with the identifier you gave me. If "
+         "you rotated your keys since the challenge was issued, ask for a fresh challenge.",
+)
+
+CEREMONY_MISSING = ErrorCode(
+    "e.state.missing.ceremony.f",
+    "I have no ceremony in progress for that identifier.",
+    detail="No ceremony is in flight for {aid}.",
+    args=("aid",),
+    hint="Ceremonies expire, and a restart clears them. Start again by submitting your OOBI — "
+         "nothing you did before is lost that a fresh challenge cannot recover.",
+)
+
+TOKEN_INVALID = ErrorCode(
+    "e.id.invalid.token.f",
+    "That ceremony token is not one I issued.",
+    detail="The token offered does not match any ceremony in flight.",
+    hint="A token lives only as long as the tab and the ceremony. Sign a fresh challenge to get "
+         "a new one.",
+)
+
+STAGE_CONFLICT = ErrorCode(
+    "e.state.conflict.stage.f",
+    "That is not the step this ceremony is on.",
+    detail="The ceremony for {aid} is at the {stage} step, and that request belongs to another.",
+    args=("aid", "stage"),
+    hint="Reload the page — I will show you the step you are actually on.",
+)
+
+CONSENT_MISSING = ErrorCode(
+    "e.input.missing.consent.f",
+    "I will not take your address without your agreement to what I do with it.",
+    detail="The request supplied an address without agreeing to the processing terms shown "
+           "beside it.",
+    hint="The terms say what I keep and for how long. Agreeing to them is what lets me send you "
+         "a code.",
+)
+
+ADDRESS_MALFORMED = ErrorCode(
+    "e.input.format.address.f",
+    "That does not look like an email address.",
+    detail="The value submitted as an email address does not have the shape of one.",
+    hint="I need one ordinary address, like you@example.com.",
+)
+
+CODE_MISMATCH = ErrorCode(
+    "e.proof.code.mismatch.f",
+    "That is not the code I sent.",
+    detail="The code offered for {aid} is not the one I emailed.",
+    args=("aid",),
+    hint="Check the message I sent, including your spam folder. If it never arrived, ask me to "
+         "send it again.",
+)
+
+TOO_LONG = ErrorCode(
+    "e.input.range.length.f",
+    "That value is longer than I accept.",
+    detail="The {field} submitted is {length} characters, and I accept at most {limit}.",
+    args=("field", "length", "limit"),
+    hint="Nothing this ceremony asks for is long. If you pasted a whole file, paste just the "
+         "value instead.",
+)
