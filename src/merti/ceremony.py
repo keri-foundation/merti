@@ -170,6 +170,10 @@ class Merti:
         """What step the caller is on, for a tab that reloaded without losing its token."""
         return self._held(token).stage
 
+    def identify(self, *, token: str) -> str:
+        """Whose ceremony a token names, so a binding can refuse a token used against another."""
+        return self._held(token).aid
+
     # -- internals --------------------------------------------------------------------------
 
     def _bound(self, value: str, *, field: str) -> None:

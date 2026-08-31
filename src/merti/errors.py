@@ -102,3 +102,18 @@ TOO_LONG = ErrorCode(
     hint="Nothing this ceremony asks for is long. If you pasted a whole file, paste just the "
          "value instead.",
 )
+
+BODY_MALFORMED = ErrorCode(
+    "e.input.format.body.f",
+    "I could not read that request body.",
+    detail="The request body is not a JSON object.",
+    hint="Send a JSON object, with the content type application/json.",
+)
+
+FIELD_MISSING = ErrorCode(
+    "e.input.missing.field.f",
+    "That request is missing something I need.",
+    detail="The request body has no text value for {field}.",
+    args=("field",),
+    hint="Check the field name and that its value is a string.",
+)
