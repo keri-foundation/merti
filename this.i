@@ -172,6 +172,22 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         Accepted tradeoff: that residual case still fails at the end, after the work; it is narrowed
         rather than closed.
 
+    Two signatures per ceremony, and a tab-lived token between them = decision:
+      id: j3q3fg
+      why: >
+        The claimant signs twice — once over the challenge, once over the emailed code — and the steps
+        in between and after carry a ceremony token minted at the first signature. Rejected signing
+        every request, which is the shape heti's `verify_request` is built for and the right answer
+        when a machine is calling: here a person is pasting signatures by hand, and four round trips
+        to a local tool instead of two would buy authentication nobody was attacking. Rejected a
+        session cookie or an account: same objection as @zzlbin, and the token is deliberately weaker
+        than either — it lives in the tab, never appears in a URL or a cookie, expires with the
+        ceremony's TTL, and cannot resume anything. Losing the tab loses the token, and recovery is
+        re-signing a fresh challenge, which is the same door as before. Accepted tradeoff: between the
+        two signatures there is a bearer secret in the browser, so someone who can read the tab's
+        memory can finish that ceremony — a materially smaller exposure than a resumable link, and
+        bounded by the TTL.
+
     Ports shaped to heti, fakes behind them, and no heti dependency yet = decision:
       id: t53nhw
       why: >
