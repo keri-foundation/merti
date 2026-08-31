@@ -172,6 +172,38 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         Accepted tradeoff: that residual case still fails at the end, after the work; it is narrowed
         rather than closed.
 
+    Ports shaped to heti, fakes behind them, and no heti dependency yet = decision:
+      id: t53nhw
+      why: >
+        The ceremony talks to the outside through three narrow ports — an identifier seam, a mailer,
+        and an issuer — whose signatures are shaped to heti's real ones (`resolve_key_state`,
+        `verify(aid=, data=, signature=, evidence=, as_of=, threshold=)`, `Lockbox.add_other(oobi=)`,
+        `Registry.issue`, `OwnFacet.grant`), but this tranche ships only fake implementations and does
+        not depend on heti. Rejected depending on heti now: it is private, so CI would need the
+        Bakobo Dependency Reader App wired up before a single test could run — two admin acts and a
+        repo secret standing between this repo and a green build, bought for a tranche whose whole
+        purpose is the human sequence rather than the cryptography. Rejected inventing convenient port
+        signatures and reconciling later: the seam is exactly where a flow discovers it cannot be
+        built, so it is shaped to the real verbs from the start even though nothing calls them yet.
+        Accepted tradeoff: the adapters are unwritten and unproven, so a mismatch between these
+        signatures and heti's behavior is still possible — it is narrowed by having read heti's source,
+        not eliminated, and the next tranche's first job is the real adapter.
+
+    The prototype is the real state machine with fake edges = decision:
+      id: 5ao43h
+      why: >
+        Beat two of @zwvdsj is a clickable, deliberately unstyled walk through the ceremony, and the
+        thing under it is the production state machine, written test-first to the repo's coverage gate
+        — not a throwaway. Rejected a disposable prototype: what beat two is testing is the *sequence*,
+        and the sequence is precisely the part worth keeping, so throwing it away would discard the
+        artifact and keep only the opinions. Rejected waiting for real adapters before anything is
+        clickable: that puts the flow discovery after the cryptography, which is the ordering
+        @zwvdsj exists to prevent. In-flight ceremonies live in memory keyed by AID prefix under a TTL
+        (@zzlbin), with no database: a store that survives a restart is a persistence decision with
+        retention consequences (@g3lxeo), and making it now, before the flow is settled, would be
+        deciding it by accident. Accepted tradeoff: a restart drops every in-flight ceremony, which is
+        acceptable while nobody depends on this and is the first thing to revisit when somebody does.
+
     The human flow is designed before the intent that constrains it = decision:
       id: zwvdsj
       why: >
