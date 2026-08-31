@@ -11,3 +11,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
+
+# Web app build and deps
+web/node_modules/
+web/dist/

@@ -1,12 +1,43 @@
 # merti
 
+[![CI](https://github.com/bakobo/merti/actions/workflows/ci.yml/badge.svg)](https://github.com/bakobo/merti/actions/workflows/ci.yml)
+
 *Issue credentials for ceremonies an automated oracle can judge.*
 
 merti is a service where a party binds a credential to an AID it controls by passing a ceremony software can judge on its own: prove you can read this email, write this DNS record, answer this challenge. What is actually being built is the ceremony-independent frame — bind an AID, accept terms, present evidence, receive an ACDC — so that the second credential type is a plugin rather than a project.
 
 It is **infrastructure and dogfood, not a product**. It exists to learn, and to make better demos in the ecosystem. That means the verify side and the holder's import path matter as much as issuance: a credential nobody can receive cannot be shown to anyone.
 
-> **Status: nothing runs yet.** The repo holds intent and one ceremony walkthrough. There is no code, no tests, and no CI.
+> **Status: a prototype on fakes.** The email proof-of-control ceremony runs end to end — resolve, challenge, address, code, terms, issue — but every adapter behind it is a fake. Nothing verifies a real signature, sends real mail, or issues a real credential. See [`this.i`](this.i) `@t53nhw` and `@5ao43h` for why that is the order.
+
+## From a fresh clone to passing tests
+
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.14+.
+
+```sh
+uv sync          # create the venv and install deps (incl. dev)
+uv run pytest    # the suite, behind a 100% branch-coverage gate
+```
+
+## Walking the prototype
+
+Two processes. The service:
+
+```sh
+uv run merti serve --fake       # http://127.0.0.1:8080
+```
+
+`--fake` is required, and refusing to start without it is deliberate: every adapter is a fake, and a server that looked real because someone forgot an argument is exactly the failure the fail-closed rule is about.
+
+The web surface, in another terminal:
+
+```sh
+cd web && npm install && npm run dev
+```
+
+It is **deliberately unstyled**. Beat two of the rhythm below is about the sequence, and it is much harder to hear "step four asks for something I cannot produce" over an opinion about a button. The visual pass comes later.
+
+The fake identifier port accepts the literal string `signed:<the bytes you were asked to sign>`, and the screen shows you exactly what to paste. The fake mailer delivers nowhere, so the code it "sent" is readable at `/dev/mailbox` — a route mounted only under `--fake`, and one that would hand every ceremony's proof to whoever asked if it ever reached a deployment.
 
 ## Where things are
 
@@ -14,15 +45,21 @@ It is **infrastructure and dogfood, not a product**. It exists to learn, and to 
 |---|---|
 | [`this.i`](this.i) | The intent tree — the source of truth for why this repo is built the way it is. Read it before designing anything. |
 | [`docs/ceremony-email.md`](docs/ceremony-email.md) | The email proof-of-control walkthrough: the flow in the words the person reads, what they need before step one, and where it breaks. |
+| [`reviews/`](reviews) | Permanent review records, one directory per run. |
+| `src/merti/ceremony.py` | The state machine. Everything the person walks, and nothing about email. |
+| `src/merti/ports.py` | The three seams — identifiers, mailer, issuer — shaped to heti's real signatures. |
+| `src/merti/fakes.py` | The only adapters that exist. They ship in the package because the prototype server runs on them. |
+| `src/merti/http.py` | The falcon binding and RFC 9457 problem+json. |
+| `web/` | The unstyled React walk (Vite + TypeScript), built to static assets a deployment serves from the falcon process. |
 
 ## How the work is sequenced
 
-Each ceremony's human flow is written and reviewed as prose **before** the intent that constrains it (`this.i` `@zwvdsj`), because for this service the flow is the architecture — whether a stranger can finish determines the state machine, the error taxonomy, and whether a demo lands. The pattern is three beats: the walkthrough, then an unstyled prototype reviewed for sequence, then the visual pass.
+Each ceremony's human flow is written and reviewed as prose **before** the intent that constrains it (`this.i` `@zwvdsj`), because for this service the flow is the architecture — whether a stranger can finish determines the state machine, the error taxonomy, and whether a demo lands. Three beats: the walkthrough, then this unstyled prototype reviewed for sequence, then the visual pass.
 
-It has already paid for itself once. Reading heti to answer two questions the first walkthrough left open confirmed the challenge-signing flow and broke the registry-free issuance default, which is now carried as a tension (`this.i` `@3y4oko`) instead of being discovered in code.
+It has paid for itself twice. Reading heti to answer two questions the walkthrough left open confirmed the challenge-signing flow and broke the registry-free issuance default, now carried as a tension (`@3y4oko`). Then the first-timer and human-surface panel found that the walkthrough presumed KERI vocabulary from its opening sentence and named no destination for a reader with no AID — which turned out to be a scope fact, not a copy fix, and is now the constraint at `@qy4is7`.
 
 ## Related repos
 
-- [`../heti`](https://github.com/bakobo/heti) — the substrate: key state, signed-request verification, registries, issuance, IPEX. merti consumes it and is not part of it.
+- [`../heti`](https://github.com/bakobo/heti) — the substrate: key state, signed-request verification, registries, issuance, IPEX. merti consumes it and is not part of it. Not a dependency yet; see `this.i` `@t53nhw`.
 - [`../schema`](https://github.com/bakobo/schema) — where the credential schemas and their governance frameworks live, including `proof-of-control`, whose ceremony this repo implements first.
 - [`../dev`](https://github.com/bakobo/dev) — the engineering standards and the review panel, including the `first-timer` lens this repo's rhythm depends on.

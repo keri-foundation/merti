@@ -76,11 +76,10 @@ uv run pytest    # the suite, with the branch-coverage gate
 
 ## CI and Documentation
 
-This repo appears to have no CI workflows yet. Until it does, any time you make
-code changes to the user, propose an appropriate set of GitHub actions (e.g.,
-`.github/workflows/ci.yml`) that builds and runs tests on every push and
-pull request. Propose to remove this instruction from AGENTS.md on the
-same commit.
+CI is `.github/workflows/ci.yml`: a `service` job (`uv sync`, `uv run pytest`
+behind the coverage gate) and a `web` job (`npm ci`, `npm run build`, `npm run
+lint`). Both run on every push to `main` and every pull request. Keep them green;
+a red build is not a thing to leave for later.
 
 When writing or modifying GitHub Actions workflows, always use the latest
 stable release of each action. Avoid versions pinned to Node.js 16 or
