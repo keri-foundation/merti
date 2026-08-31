@@ -124,6 +124,54 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             here would assert an agreement that does not exist. Found before any code was written, which
             is the rhythm in @zwvdsj working as intended.
 
+    Tranche one serves people who already run KERI tooling = constraint:
+      id: qy4is7
+      why: >
+        The ceremony can only be completed by someone who can sign with their AID's keys and receive
+        an IPEX grant, and merti will not hold keys for them — doing so would destroy the thing the
+        credential asserts. There is no five-minute path from nothing to an AID, and the tool Bakobo
+        itself uses, heti, is a private repo, so it is not even obtainable by a stranger. That makes
+        the honest tranche-one audience Bakobo's own people and the KERI-literate ecosystem this build
+        exists to demo to — not the public. Rejected softening this with an onboarding wizard: it would
+        be a wallet, which merti is not, and it would put the newcomer's keys somewhere they should
+        never be. Rejected naming a destination that does not deliver: pointing a stranger at
+        WebOfTrust/keripy's kli is honest about what exists and dishonest about how long it takes,
+        unless the surface says which it is. Accepted tradeoff: the reachable audience in tranche one
+        is small, which is tolerable for a build whose purpose is learning and demos (@ib23aw) and
+        would not be for a product. The requirement is stated as a capability — sign with an AID, admit
+        a grant — rather than as heti specifically, so a keripy script, a signify-based tool, or a
+        wallet all qualify.
+
+    Resume a ceremony by signing, not by a cookie or a link = decision:
+      id: zzlbin
+      why: >
+        A ceremony that is interrupted resumes when the claimant signs a fresh challenge with the same
+        AID; merti keys the in-flight state by AID prefix under a short TTL and has no other way back
+        in. Rejected a capability URL: a bearer secret in a link is a credential in browser history,
+        in referrers, and in whatever the person pastes it into, which trades the account table for
+        something worse. Rejected no resumption at all: it is the lazy default, it silently discards
+        work the person already did, and it forces a second email round trip for a closed tab. The AID
+        is already the only thing merti authenticates, so making it the resumption key adds no new
+        identifier and no password — the person is not logging in, they are proving the same thing
+        they proved a minute ago. Accepted tradeoff: in-flight state keyed to an AID exists for the TTL
+        window, a small correlation surface the ceremony already creates while it runs; and a claimant
+        who loses the tab *and* the keys cannot recover, which is the correct outcome rather than a
+        gap.
+
+    The tool check is step four, and there is no separate probe = decision:
+      id: j2f77s
+      why: >
+        Signing the challenge already requires the tool the rest of the ceremony needs, and it happens
+        before merti sends any mail — so a claimant who cannot sign fails having spent one paste, not a
+        whole round trip. Rejected adding a "prove you have a working tool" step at the start: it puts
+        a step in front of everyone to protect against a case step four already catches, and a probe
+        that does not exercise a real signature would not prove much anyway. The residual gap is a
+        claimant who can sign but cannot admit — someone signing from a bare script with no
+        IPEX-capable holder — so the landing page names *both* capabilities as prerequisites, and the
+        delivery step offers the raw grant bytes so a scripted holder can proceed without a wallet.
+        Accepted tradeoff: that residual case still fails at the end, after the work; it is narrowed
+        rather than closed.
+
     The human flow is designed before the intent that constrains it = decision:
       id: zwvdsj
       why: >
