@@ -9,13 +9,24 @@ authors = [{ name = "Bakobo" }]
 dependencies = [
     # The shared ErrorCode/BakoboError machinery merti/errors.py is built on. Public repo,
     # so plain HTTPS resolves it for anyone, with or without a Bakobo account.
-    "bakobo-errors @ git+https://github.com/bakobo/errors@45f42ae4259cce144fe1d668c9c176d869c3023a",
+    #
+    # Pinned to the commit *heti* pins, and that is a constraint rather than a preference: both
+    # are direct git references to one package name, so a disagreement is not a version
+    # negotiation uv can settle — it is two URLs for `bakobo-errors` and a hard resolution
+    # failure. Moving this pin means moving heti's in the same breath.
+    "bakobo-errors @ git+https://github.com/bakobo/errors@cec417292463a6a4b9ff5485d2d01fb0eead100c",
+    # SSH because heti is private and every Bakobo developer already has SSH keys, so a fresh
+    # clone needs no credential setup. CI has no SSH key and instead rewrites this to an HTTPS
+    # URL carrying a Bakobo Dependency Reader token (.github/workflows/ci.yml).
+    #
+    # keripy is deliberately *not* pinned here, unlike witness, which pins it because it imports
+    # keri directly. merti reaches CESR only through heti's verbs, so letting the pin arrive
+    # transitively is what makes a divergence between the two impossible rather than merely
+    # forbidden by a comment.
+    "heti @ git+ssh://git@github.com/bakobo/heti@174981a7c6407ec41f5737948f3f02cfdf3451b2",
     "falcon",
     "waitress",
 ]
-# No heti yet, and that is deliberate: the ports in merti/ports.py are shaped to heti's real
-# signatures, but this tranche ships only fakes, so CI needs no App token to reach a private
-# repo before it can run a single test. See this.i @t53nhw.
 
 [project.scripts]
 merti = "merti.cli:main"
