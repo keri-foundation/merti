@@ -204,6 +204,43 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         Accepted tradeoff: the adapters are unwritten and unproven, so a mismatch between these
         signatures and heti's behavior is still possible — it is narrowed by having read heti's source,
         not eliminated, and the next tranche's first job is the real adapter.
+      children:
+
+        merti is a second issuer in an estate that has one = [~2jlo] tension:
+          id: qnhbnf
+          why: >
+            The ports above make merti hold a heti lockbox: a passcode, a keystore on disk held
+            exclusively per machine, merti's own issuer AID, and the registries and credentials it
+            mints. But imbu already claims that job. imbu's @95r9073l was corrected on 2026-08-28 to
+            say its control plane carries the ceremonies of empowerment and names the worst case as
+            "a plane that can seat, grant and issue", and imbu tick 7q43 states plainly that imbu
+            "carries the ceremonies of granting, amending and revoking" and "is the issuer in
+            Bakobo's estate". So a heti-direct adapter here does not merely implement a port — it
+            decides where the estate issues from, in the wrong repo and without arguing it.
+            The alternative is that merti's backend is a SECONDARY CONTROLLER of a deployed imbu,
+            alongside a Bakobo org AID as primary, and holds no issuer key material at all. imbu
+            anticipated exactly this: @9lsumfcm's derive-then-configure rule admits "an operator
+            BEYOND the constitutive controller" as a recorded widening, and control/controller.py:54
+            already carries the controller set with that provenance distinction. The security
+            argument is the strongest one for it and is not tidiness: merti is a public,
+            unauthenticated, self-serve site sitting behind a bot filter that does not exist yet
+            (~6imv), so the issuer's keys living in a separate loopback-bound process is defence in
+            depth of exactly the kind @g3lxeo says to build now rather than retrofit. merti need not
+            hold a lockbox to be that controller either — heti.ephemeral.EphemeralKey is a bare
+            Ed25519 key whose public half is its own AID, signing RFC 9421 requests with no keystore
+            and no passcode.
+            Not resolved, and the direct adapter proceeds anyway, for three reasons. The surface
+            does not exist: imbu's control plane has one route, /v1/imbu/preferences, and cannot
+            resolve, verify, issue or grant (imbu ~73fl). A configured controller there is today a
+            FULL controller, so merti compromised could revoke everything the party ever issued
+            (imbu ~7j3n). And imbu's control-plane auth accepts only transferable AIDs, so the
+            lockbox-free controller above is refused as things stand (imbu ~2cja). Against that,
+            writing the direct adapter proves the thing @t53nhw admitted was unproven — that these
+            port signatures survive contact with real signatures — and it is bounded work behind
+            three protocols, so the swap when it comes touches the adapters and nothing else.
+            Recorded as a tension rather than a decision so the direct adapter does not become the
+            architecture by inertia, which is precisely how it would happen. The same shape as
+            @3y4oko: the answer belongs with another repo's maintainers as much as with merti's.
 
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
