@@ -49,7 +49,8 @@ The fake identifier port accepts the literal string `signed:<the bytes you were 
 | [`reviews/`](reviews) | Permanent review records, one directory per run. |
 | `src/merti/ceremony.py` | The state machine. Everything the person walks, and nothing about email. |
 | `src/merti/ports.py` | The three seams — identifiers, mailer, issuer — shaped to heti's real signatures. |
-| `src/merti/fakes.py` | The only adapters that exist. They ship in the package because the prototype server runs on them. |
+| `src/merti/fakes.py` | The fake adapters. They ship in the package because the prototype server runs on them. |
+| `src/merti/adapters.py` | The real ones. So far only the identifier seam, over heti's pure verification path — no lockbox, and the docstring says why. |
 | `src/merti/http.py` | The falcon binding and RFC 9457 problem+json. |
 | `web/` | The unstyled React walk (Vite + TypeScript), built to static assets a deployment serves from the falcon process. |
 

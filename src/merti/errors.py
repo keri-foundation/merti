@@ -34,6 +34,25 @@ OOBI_UNREACHABLE = ErrorCode(
          "running.",
 )
 
+OOBI_OVERSIZE = ErrorCode(
+    "e.input.range.oobi.f",
+    "The address in that OOBI answered with far more than a key history.",
+    detail="The reply from {oobi} passed {cap} bytes, which is more than any key history merti "
+           "will read.",
+    args=("oobi", "cap"),
+    hint="Check that the OOBI points at your witness rather than at something else that happens "
+         "to be a web address.",
+)
+
+IDENTIFIER_UNRESOLVED = ErrorCode(
+    "e.state.missing.resolution.r",
+    "I no longer know where to look up that identifier's key history.",
+    detail="Nothing has been resolved for {aid} recently enough to check a signature against.",
+    args=("aid",),
+    hint="Submit your OOBI again. Nothing you did before is lost that a fresh challenge cannot "
+         "recover.",
+)
+
 CHALLENGE_SIG_MISMATCH = ErrorCode(
     "e.proof.challenge.sig.f",
     "That signature does not verify against your identifier.",
