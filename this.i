@@ -231,10 +231,10 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             and no passcode.
             Not resolved, and the direct adapter proceeds anyway, for three reasons. The surface
             does not exist: imbu's control plane has one route, /v1/imbu/preferences, and cannot
-            resolve, verify, issue or grant (imbu ~73fl). A configured controller there is today a
+            resolve, verify, issue or grant (imbu tick 73fl). A configured controller there is today a
             FULL controller, so merti compromised could revoke everything the party ever issued
-            (imbu ~7j3n). And imbu's control-plane auth accepts only transferable AIDs, so the
-            lockbox-free controller above is refused as things stand (imbu ~2cja). Against that,
+            (imbu tick 7j3n). And imbu's control-plane auth accepts only transferable AIDs, so the
+            lockbox-free controller above is refused as things stand (imbu tick 2cja). Against that,
             writing the direct adapter proves the thing @t53nhw admitted was unproven — that these
             port signatures survive contact with real signatures — and it is bounded work behind
             three protocols, so the swap when it comes touches the adapters and nothing else.
