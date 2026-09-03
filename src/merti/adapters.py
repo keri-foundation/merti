@@ -1,4 +1,4 @@
-"""The real adapters — heti behind merti's ports. Only the identifier seam so far (``~2gqn``).
+"""The real adapters — heti behind merti's ports. Only the identifier seam so far.
 
 **No lockbox, and that is a decision rather than a shortcut.** heti's ``Lockbox.add_other`` would
 also resolve an OOBI, and it corroborates across the identifier's own witnesses, which is stronger
