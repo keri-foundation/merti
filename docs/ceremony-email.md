@@ -64,7 +64,7 @@ This step is also the tool check (`this.i` `@j2f77s`). It is deliberately before
 
 | What happened | What you see | Code | Retry? |
 |---|---|---|---|
-| It is not a well-formed OOBI | "That does not look like an OOBI. It should be a web address, and it usually ends with your AID prefix." | `e.input.format.oobi.f` (merti) | no |
+| It is not a well-formed OOBI | "That does not look like an OOBI. It should be a web address with `/oobi/` in its path, followed by your AID prefix." | `e.input.format.oobi.f` (merti) | no |
 | I could not reach the address | "I could not reach the address in that OOBI. The host may be down — try again in a few minutes." | `e.env.oobi.unreachable.r` (merti) | yes |
 | I reached it and it established no key history | "I reached that address, but it did not give me a key history for the identifier. Check that your witnesses have your inception event." | `e.state.missing.kel.r` (heti's) | yes |
 

@@ -31,7 +31,6 @@ rather than a crash.
 
 from __future__ import annotations
 
-import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -41,7 +40,7 @@ from bakobo.errors import BakoboError
 from heti.anchored.consume import resolve as anchored
 from heti.anchored.consume.types import Evidence, Segment
 
-from . import errors
+from . import errors, oobi as oobis
 from .ports import Resolved
 
 OOBI_FETCH_CAP = 32 * 1024 * 1024
@@ -54,21 +53,6 @@ turn one library's bound into two disagreeing ones.
 
 DEFAULT_TIMEOUT = 10.0
 """Seconds to wait on a stranger's witness. heti's ``add_other`` uses the same default."""
-
-
-def _aid_in(oobi: str) -> str:
-    """The AID an OOBI names, or ``OOBI_MALFORMED``.
-
-    ``/oobi/<aid>/<role>`` and nothing else, which is the only form heti resolves — the bare
-    ``/oobi`` self-introduction and the ``.well-known`` path do not say whose they are, and
-    guessing between them is how the wrong key state gets learned. heti refuses the other shapes
-    with a ``TypeError`` because to heti they are a programmer's mistake; here they are what a
-    person pasted, so this is merti's door rather than a translation of heti's.
-    """
-    parts = [part for part in urllib.parse.urlparse(oobi).path.split("/") if part]
-    if len(parts) < 2 or parts[0] != "oobi":
-        raise errors.OOBI_MALFORMED()
-    return parts[1]
 
 
 def fetch_oobi(oobi: str, timeout: float = DEFAULT_TIMEOUT, *,
@@ -115,7 +99,7 @@ class HetiIdentifiers:
         return len(self._where)
 
     def resolve(self, *, oobi: str) -> Resolved:
-        aid = _aid_in(oobi)
+        aid = oobis.aid_in(oobi)
         verdict = self._replay(aid, oobi)
         self._sweep()
         self._where[aid] = (oobi, self.clock() + self.ttl)

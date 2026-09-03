@@ -21,8 +21,8 @@ OOBI_MALFORMED = ErrorCode(
     "e.input.format.oobi.f",
     "That does not look like an OOBI.",
     detail="The value submitted as an OOBI is not a web address that names an identifier.",
-    hint="An OOBI is a URL, and it usually ends with your AID prefix. Your tooling prints one "
-         "for you — you do not compose it by hand.",
+    hint="An OOBI is a URL with /oobi/ in its path, followed by your AID prefix. Your tooling "
+         "prints one for you — you do not compose it by hand.",
 )
 
 OOBI_UNREACHABLE = ErrorCode(

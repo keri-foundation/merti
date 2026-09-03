@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from . import errors
+from . import errors, oobi as oobis
 from .ports import Identifiers, Issuer, Mailer
 
 LIMITS = {"oobi": 2048, "signature": 4096, "address": 254, "code": 64, "token": 128}
@@ -66,12 +66,6 @@ class Challenge:
     nonce: str
 
 
-def _valid_oobi(value: str) -> bool:
-    """Shape only. Whether anything answers there is the port's question, not this one."""
-    scheme, sep, rest = value.partition("://")
-    return sep == "://" and scheme in ("http", "https") and "/" in rest and not rest.endswith("/")
-
-
 def _valid_address(value: str) -> bool:
     """One ordinary address. Deliberately permissive — the oracle is the real test."""
     local, sep, domain = value.partition("@")
@@ -99,7 +93,7 @@ class Merti:
     def begin(self, *, oobi: str) -> Challenge:
         """Step three. Resolve an identifier, then start or resume its ceremony."""
         self._bound(oobi, field="oobi")
-        if not _valid_oobi(oobi):
+        if not oobis.valid(oobi):
             raise errors.OOBI_MALFORMED()
         resolved = self._identifiers.resolve(oobi=oobi)
         existing = self._live(resolved.aid)

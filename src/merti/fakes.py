@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import errors
+from . import errors, oobi as oobis
 from .ports import Resolved
 
 
@@ -26,7 +26,15 @@ def fake_signature(data: bytes) -> str:
 
 @dataclass
 class FakeIdentifiers:
-    """Resolves an OOBI to the AID in its last path segment. Reaches nothing, verifies by string."""
+    """Reads the AID out of an OOBI exactly as the real adapter does. Reaches nothing.
+
+    It reads it through :mod:`merti.oobi` rather than by its own rule, and that shared parser is
+    the whole point (``~3zxv``): this fake used to take the *last* path segment, so for the
+    ordinary ``/oobi/<aid>/<role>`` form it answered with the role word, and for
+    ``/oobi/<aid>/<role>/<eid>`` it answered with the witness. Beat two's flow review was
+    therefore walked against a fake that read a real OOBI differently from the adapter that will
+    replace it, which is precisely the divergence a fake must not have.
+    """
 
     unreachable: set[str] = field(default_factory=set)
     witnesses: tuple[str, ...] = ("BFake0Witness", "BFake1Witness")
@@ -34,7 +42,7 @@ class FakeIdentifiers:
     def resolve(self, *, oobi: str) -> Resolved:
         if oobi in self.unreachable:
             raise errors.OOBI_UNREACHABLE(oobi=oobi)
-        return Resolved(aid=oobi.rsplit("/", 1)[-1], witnesses=self.witnesses)
+        return Resolved(aid=oobis.aid_in(oobi), witnesses=self.witnesses)
 
     def verify(self, *, aid: str, data: bytes, signature: str) -> bool:
         return signature == fake_signature(data)

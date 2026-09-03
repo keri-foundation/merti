@@ -13,7 +13,7 @@ import pytest
 from bakobo.errors import BakoboError
 
 from merti import errors
-from merti.ceremony import LIMITS, Merti, Stage, _valid_address, _valid_oobi
+from merti.ceremony import LIMITS, Merti, Stage, _valid_address
 from merti.fakes import FakeIdentifiers, FakeIssuer, FakeMailer, fake_signature
 
 OOBI = "http://witness.example/oobi/EAlice0000000000000000000000000000000000000"
@@ -284,18 +284,6 @@ def test_issue_is_not_the_step_this_ceremony_is_on(merti):
 
 
 # -- the predicates, at their edges -----------------------------------------------------------
-
-@pytest.mark.parametrize("value,expected", [
-    ("https://a.example/oobi/E1", True),
-    ("http://a.example/oobi/E1", True),
-    ("https:/a.example/oobi/E1", False),
-    ("gopher://a.example/oobi/E1", False),
-    ("https://a.example", False),
-    ("https://a.example/", False),
-])
-def test_valid_oobi(value, expected):
-    assert _valid_oobi(value) is expected
-
 
 @pytest.mark.parametrize("value,expected", [
     ("alice@example.com", True),
