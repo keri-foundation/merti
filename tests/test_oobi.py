@@ -1,6 +1,6 @@
 """One reading of an OOBI, shared by the ceremony, the fake and the real adapter.
 
-The cases that matter are the ones where the fake used to disagree (``~3zxv``). `/oobi/<aid>` was
+The cases that matter are the ones where the fake used to disagree. `/oobi/<aid>` was
 never the problem — both readings agreed on it, which is exactly why the divergence survived a flow
 review: every fixture in the suite happened to use the two-segment form.
 """

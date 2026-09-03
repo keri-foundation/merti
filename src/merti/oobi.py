@@ -2,7 +2,7 @@
 
 The ceremony asks whether a paste is shaped like a URL at all, the fake adapter and the real one
 both have to say which AID it names, and until this module existed they answered that last question
-differently (``~3zxv``): the fake read the *last* path segment, so the ordinary
+differently: the fake read the *last* path segment, so the ordinary
 ``/oobi/<aid>/<role>`` form gave it the role word, and ``/oobi/<aid>/<role>/<eid>`` gave it the
 witness instead of the subject.
 

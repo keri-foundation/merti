@@ -29,7 +29,7 @@ class FakeIdentifiers:
     """Reads the AID out of an OOBI exactly as the real adapter does. Reaches nothing.
 
     It reads it through :mod:`merti.oobi` rather than by its own rule, and that shared parser is
-    the whole point (``~3zxv``): this fake used to take the *last* path segment, so for the
+    the whole point: this fake used to take the *last* path segment, so for the
     ordinary ``/oobi/<aid>/<role>`` form it answered with the role word, and for
     ``/oobi/<aid>/<role>/<eid>`` it answered with the witness. Beat two's flow review was
     therefore walked against a fake that read a real OOBI differently from the adapter that will
