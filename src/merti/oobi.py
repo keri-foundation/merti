@@ -44,6 +44,13 @@ def aid_in(value: str) -> str:
     are not about key state at all, and guessing between them is how the wrong key state gets
     learned. merti follows heti rather than keripy here, because heti is what will be asked.
 
+    The two-segment form is the unsettled one, and merti is deliberately downstream of it. heti's
+    guard accepts it while heti's own docstring says it does not, and keripy reads it both ways —
+    its server mounts ``/oobi/{aid}``, its client falls through to ``DOOBI_RE`` and treats the same
+    path as a data OOBI naming a SAID. merti matches heti's code rather than heti's prose, since
+    the code is what runs. heti tick ``6cbj`` is where that gets decided; if it tightens, this
+    tightens with it.
+
     heti refuses the other shapes with a ``TypeError``, since to heti they are a calling
     programmer's mistake that never crosses a wire. Here they are what a stranger pasted into a web
     form, so this is a named door of merti's own rather than a translation of heti's.
