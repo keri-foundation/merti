@@ -44,6 +44,15 @@ OOBI_OVERSIZE = ErrorCode(
          "to be a web address.",
 )
 
+MAIL_UNDELIVERABLE = ErrorCode(
+    "e.env.mail.undeliverable.r",
+    "I could not send the code just now.",
+    detail="The mail server refused or did not answer when sending to {address}.",
+    args=("address",),
+    hint="This is my side, not yours. Try again in a minute — and if it keeps happening, the "
+         "address may be one my provider refuses to deliver to.",
+)
+
 IDENTIFIER_UNRESOLVED = ErrorCode(
     "e.state.missing.resolution.r",
     "I no longer know where to look up that identifier's key history.",

@@ -268,3 +268,87 @@ def open_issuer(*, home: str, passcode: str, alias: str, witnesses, schema_raw: 
 
     return HetiIssuer(facet=facet, registry=registry, schema=said, rules=rules,
                       entropy_bits=entropy_bits)
+
+
+SUBJECT = "Your Bakobo email proof-of-control code"
+
+BODY = """\
+Your code is:
+
+    {code}
+
+Paste it back into the page you left open, and sign it the same way you signed the challenge.
+The code is worth nothing on its own — an unsigned paste cannot finish anybody's ceremony,
+including yours.
+
+If you did not ask for this, nothing has been issued to you and you can ignore this message.
+
+Not in your inbox a minute from now? Check your spam folder. Mail from a new sender is the
+single most common thing that goes wrong here, and it is usually this.
+"""
+
+
+@dataclass
+class SmtpMailer:
+    """The oracle: it puts entropy somewhere only the address's controller can read.
+
+    Every other ceremony type replaces this class and nothing else (``ports.py``), which is why the
+    copy lives here rather than in the state machine — a DNS ceremony has no inbox to write to.
+
+    **The copy carries two things the walkthrough demands**, and they are requirements rather than
+    politeness. The spam-folder line is there because mail from a new sender going to spam is "the
+    most common failure in the whole ceremony and the one most likely to be blamed on me"
+    (``docs/ceremony-email.md``). And the note that the code is worthless unsigned is what stops a
+    recipient of a misdirected code from believing they have been handed something dangerous.
+
+    ``smtp`` is the connection factory — ``smtplib.SMTP`` in a deployment, a recorder in the suite.
+    It is injected for the same reason ``cli.main`` injects waitress: so every line here is drivable
+    without a mail server, which is the only way this code is exercised at all before the first
+    deployment.
+    """
+
+    host: str
+    port: int
+    sender: str
+    username: str | None = None
+    password: str | None = None
+    starttls: bool = True
+    timeout: float = 15.0
+    smtp: Callable = None  # set in __post_init__ so the default is not a hard import at module load
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
+
+    def __post_init__(self) -> None:
+        if self.smtp is None:
+            import smtplib
+            self.smtp = smtplib.SMTP
+
+    def send(self, *, address: str, code: str) -> None:
+        message = self._compose(address=address, code=code)
+        try:
+            with self.smtp(self.host, self.port, timeout=self.timeout) as connection:
+                if self.starttls:
+                    connection.starttls()
+                if self.username is not None:
+                    connection.login(self.username, self.password)
+                connection.send_message(message)
+        except OSError as failure:
+            # smtplib raises SMTPException (an OSError) for a refusal and socket errors for the
+            # rest; both mean the same thing to the person waiting, and both are worth retrying.
+            raise errors.MAIL_UNDELIVERABLE(address=address) from failure
+
+    def _compose(self, *, address: str, code: str):
+        from email.message import EmailMessage
+        from email.utils import format_datetime, make_msgid
+
+        message = EmailMessage()
+        message["From"] = self.sender
+        message["To"] = address
+        message["Subject"] = SUBJECT
+        message["Date"] = format_datetime(self.clock())
+        message["Message-ID"] = make_msgid()
+        # Deliverability, not decoration: an unsubscribe-less transactional mail from a new sender
+        # is what spam filters are most suspicious of, and Auto-Submitted keeps well-behaved
+        # autoresponders from answering a code back to us.
+        message["Auto-Submitted"] = "auto-generated"
+        message.set_content(BODY.format(code=code))
+        return message
