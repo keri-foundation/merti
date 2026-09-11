@@ -1,4 +1,4 @@
-"""The real adapters — heti behind merti's ports. Only the identifier seam so far.
+"""The real adapters — heti behind merti's ports: the identifier seam and the issuer.
 
 **No lockbox, and that is a decision rather than a shortcut.** heti's ``Lockbox.add_other`` would
 also resolve an OOBI, and it corroborates across the identifier's own witnesses, which is stronger
@@ -10,9 +10,10 @@ needs the claimant in an address book. What remains is heti's pure path, which
 ``resolve_key_state``'s own docstring describes as serving "the third party re-verifying from
 public bytes… who has no watcher set and no provenance to offer". That is exactly merti.
 
-Merti will still hold a lockbox for its own issuer identifier when ``~2kbv`` lands — and may not,
-if ``this.i`` @qnhbnf resolves toward imbu. Neither changes this module: verifying a stranger's
-signature and signing as oneself are different postures, and this one stays stateless.
+:class:`HetiIssuer` below DOES hold a lockbox, and that asymmetry is the point rather than an
+inconsistency: verifying a stranger's signature and signing as oneself are different postures, and
+only the second one needs keys. ``this.i`` @qnhbnf carries the open question of whether even that
+belongs here or in imbu.
 
 **The adapter remembers where to look, never what it saw.** ``Identifiers.verify`` receives an AID
 and no OOBI, so something between the two calls has to carry the address. Holding the evidence
@@ -31,9 +32,10 @@ rather than a crash.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from bakobo.errors import BakoboError
@@ -158,3 +160,111 @@ By code because that is the identity the substrate's error machinery guarantees,
 catching heti's exception class would make merti's refusal depend on which module heti raises
 from — a detail heti is free to move and merti has no business knowing.
 """
+
+
+def _run(coroutine):
+    """Drive one of heti's async verbs from a synchronous WSGI handler.
+
+    ``asyncio.run`` per call, which is heti's own convention from sync code rather than a bridge
+    merti invented — heti's TUI funnels every async verb through exactly this
+    (``heti/tui/commands.py``), and it is safe because heti opens its ``httpx.AsyncClient`` inside
+    ``async with`` per call, so nothing loop-bound outlives the loop.
+
+    It blocks the calling waitress worker for the duration. That is affordable because waitress is
+    a thread pool and not hio's single nonblocking cycle, but the pool defaults to four, so four
+    concurrent issuances saturate it (``~6imv`` should be set against that number).
+    """
+    return asyncio.run(coroutine)
+
+
+@dataclass
+class HetiIssuer:
+    """Mint a proof-of-control credential and hand it over, always both (``ports.py``).
+
+    **This is the adapter that makes merti hold key material**, and the one ``this.i`` @qnhbnf is
+    about: a lockbox, a passcode, an issuer AID and the registry under it. The identifier port
+    deliberately holds none of that; this one cannot avoid it, because signing as oneself is what
+    issuing *is*. If @qnhbnf resolves toward imbu, this class is what an imbu-client adapter
+    replaces, and nothing else in merti changes.
+
+    Construction is deliberately not done here. Opening a lockbox, minting a facet and creating a
+    registry are ceremonies with operational consequences — a passcode, a witness posture, an
+    anchored registry inception — and burying them in a constructor would let a restart quietly
+    mint a second issuer identity. :func:`open_issuer` does it once, explicitly.
+    """
+
+    facet: object
+    """heti's ``OwnFacet`` for the issuing identity."""
+    registry: object
+    """The registry credentials are issued into."""
+    schema: str
+    """SAID of the proof-of-control schema, already in the lockbox's immutable tier."""
+    rules: dict
+    """The governance framework's rules section, carried verbatim into every credential."""
+    entropy_bits: int
+    """What the emailed code was worth, as the schema's ``be``.
+
+    Passed in and computed from the ceremony's own code length rather than written here as a
+    number, so shortening the code cannot silently leave merti asserting the old strength.
+    """
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
+
+    def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
+        issuance = _run(self.registry.issue(
+            schema=self.schema,
+            attributes={
+                # mailto: is the corpus's stated convention for an email resource; the schema
+                # enforces no regex, so the convention is merti's to honour.
+                "res": f"mailto:{address}",
+                "be": self.entropy_bits,
+                "assertDate": _stamp(self.clock()),
+                "validUntil": _stamp(expires),
+            },
+            issuee=aid,
+            rules=self.rules,
+        ))
+        return self.facet.grant(
+            recipient=aid, issuance=issuance,
+            message="Proof that you control this email address.",
+        )
+
+
+def _stamp(when: datetime) -> str:
+    """ISO-8601 with an offset, which is what the schema's date-time format wants."""
+    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def open_issuer(*, home: str, passcode: str, alias: str, witnesses, schema_raw: bytes,
+                rules: dict, entropy_bits: int, toad: int | None = None) -> HetiIssuer:
+    """Open the issuer's lockbox, or create it the first time, and return the adapter.
+
+    **Re-entrant on purpose.** A restart must reopen the identity it already has rather than mint a
+    second one: an issuer AID is not a cache, credentials already carry it, and two of them means
+    half the corpus traces to an identifier nobody designated witnesses for. So an existing home is
+    opened and its facet and registry are looked up by alias; only a home that does not exist yet
+    mints anything.
+
+    ``witnesses`` has no default, mirroring heti's own refusal to supply one (``@0wrjurj0``) and
+    imbu's refusal to let ``init`` proceed without a stated posture. A witnessless issuer is a
+    defensible choice for a first run against Bakobo's own pool — it is not a defensible ACCIDENT.
+    Pass an empty tuple to say none on purpose.
+    """
+    import pathlib
+    from heti.anchored.produce.lockbox import Lockbox
+
+    box = (Lockbox.open(path=home, passcode=passcode)
+           if pathlib.Path(home).exists()
+           else Lockbox.create(path=home, passcode=passcode))
+
+    said = box.learn_schema(raw=schema_raw)
+    existing = next((f for f in box.facets() if getattr(f, "alias", None) == alias), None)
+    if existing is None:
+        facet = _run(box.mint(witnesses=tuple(witnesses), toad=toad, alias=alias))
+        registry = _run(facet.create_registry(alias=alias))
+    else:
+        facet = existing
+        found = facet.registries()
+        registry = found[0] if found else _run(facet.create_registry(alias=alias))
+
+    return HetiIssuer(facet=facet, registry=registry, schema=said, rules=rules,
+                      entropy_bits=entropy_bits)
