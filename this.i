@@ -296,6 +296,34 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             Recorded as a tension rather than a decision so the direct adapter does not become the
             architecture by inertia, which is precisely how it would happen. The same shape as
             @3y4oko: the answer belongs with another repo's maintainers as much as with merti's.
+            BOTH ARMS NOW EXIST, 2026-09-11. Every one of the three blockers above has moved, in
+            imbu rather than here. The surface exists: imbu's control plane now serves /resolutions,
+            /verifications, /issuances and /confirmations, and its IssuancesResource cites merti's
+            own ports.py for keeping mint and convey fused. A configured controller is no longer
+            automatically a full one: imbu grew src/imbu/acts.py, an effect-by-state-kind authority
+            grid, and each resource declares the act holding it requires. And the control plane now
+            verifies BOTH signer kinds — heti's ephemeral verify_request sits beside the anchored
+            one — so a bare-key machine controller is accepted, which is what imbu's tick 2cja
+            asked. Those three imbu ticks are still OPEN in imbu's ledger; what moved is the code,
+            and closing them is imbu's call rather than merti's to assume.
+            So merti now has two issuer adapters behind one port: adapters.HetiIssuer holds the keys
+            here, and imbu.ImbuIssuer holds none and asks imbu. Which one a deployment wires is
+            configuration. THE TENSION IS NOT RESOLVED BY THAT — it is narrowed to the thing it was
+            always about, which is where Bakobo's issuer keys live in a deployment, and that is a
+            deployment decision rather than a code one (~3rv4).
+            ONE BOUNDARY THE BUILD SETTLED, and it went the other way from the rest. merti does NOT
+            use imbu's /resolutions, even though it exists. imbu's resolve_other goes through heti's
+            Lockbox.add_other, and imbu carries its own tick 73xp saying so: "a public consumer
+            grows the book by a contact per ceremony start." That is the same retention problem
+            @qnhbnf's own reasoning made merti avoid by replaying an OOBI's bytes through heti's
+            pure path. Resolution needs no keys, which is the only thing imbu is wanted for here, so
+            routing it through imbu would import a bug for no gain. The identifier port stays local
+            whichever arm wins.
+            A CONSEQUENCE WORTH NAMING for @g3lxeo. imbu's service.issue takes no schema and refuses
+            when an instance "was never stood up to issue", so one imbu instance is one credential
+            family. @g3lxeo's "distinct issuer facet per credential family" therefore arrives as
+            deployment configuration rather than as merti juggling schemas — which is a better place
+            for it than anywhere merti could have put it.
 
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
