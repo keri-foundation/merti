@@ -1,4 +1,4 @@
-"""``merti serve`` — the prototype server, and nothing else yet.
+"""``merti serve`` — the prototype server — and ``merti demo``, which issues for real.
 
 ``--fake`` is not a convenience flag, it is the whole mode. The only adapters that exist are the
 fakes (``this.i`` @t53nhw), so a server without it would be a service that cannot verify a signature,
@@ -14,6 +14,7 @@ import argparse
 import waitress
 
 from .ceremony import Merti
+from .demo import run as demo_run
 from .fakes import FakeIdentifiers, FakeIssuer, FakeMailer
 from .http import app
 
@@ -32,6 +33,18 @@ def parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8080)
     serve.add_argument("--fake", action="store_true",
                        help="acknowledge that every adapter is a fake; required")
+
+    demo = sub.add_parser(
+        "demo", help="issue one real credential in this process and print it",
+        description="Walks the whole ceremony with the REAL issuer — a heti lockbox, a minted AID, "
+                    "an anchored registry, a schema-validated ACDC and an IPEX grant. The "
+                    "claimant's signatures and the mail are faked, because a claimant minted here "
+                    "has no HTTP endpoint for the identifier adapter to fetch, and because a demo "
+                    "should need no account anywhere. Needs no network, no email and no keys.")
+    demo.add_argument("--address", default="alice@example.com",
+                      help="the address the credential will attest control of")
+    demo.add_argument("--home", default=None,
+                      help="keep the issuer lockbox here instead of throwing it away")
     return parsed
 
 
@@ -43,6 +56,8 @@ def main(argv=None, *, serve=waitress.serve) -> int:
     the gate rather than a test.
     """
     options = parser().parse_args(argv)
+    if options.command == "demo":
+        return demo_run(address=options.address, home=options.home)
     if not options.fake:
         print(NO_REAL_ADAPTERS)
         return 2
