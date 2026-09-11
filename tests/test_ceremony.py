@@ -36,24 +36,27 @@ class Clock:
 class Entropy:
     """Predictable nonces, so a test can name the exact bytes the claimant must sign."""
 
-    def __init__(self) -> None:
+    def __init__(self, label: str = "nonce") -> None:
         self.n = 0
+        self.label = label
 
     def __call__(self) -> str:
         self.n += 1
-        return f"nonce{self.n}"
+        return f"{self.label}{self.n}"
 
 
 @pytest.fixture
 def parts():
-    return FakeIdentifiers(), FakeMailer(), FakeIssuer(), Clock(), Entropy()
+    # The nonce and the emailed code come from SEPARATE sources — a nonce is handled by
+    # tooling and a code is retyped by a person — so the suite labels them apart.
+    return FakeIdentifiers(), FakeMailer(), FakeIssuer(), Clock(), Entropy("code")
 
 
 @pytest.fixture
 def merti(parts):
     identifiers, mailer, issuer, clock, entropy = parts
     return Merti(identifiers=identifiers, mailer=mailer, issuer=issuer, clock=clock,
-                 entropy=entropy)
+                 entropy=entropy, nonce=Entropy("nonce"))
 
 
 def walk_to_address(merti):
@@ -83,7 +86,7 @@ def test_the_whole_ceremony(parts, merti):
     assert stage is Stage.ADDRESS
 
     merti.offer_address(token=token, address="alice@example.com", consent=True)
-    assert mailer.sent == [("alice@example.com", "nonce2")]
+    assert mailer.sent == [("alice@example.com", "code1")]
     assert merti.stage(token=token) is Stage.CODE
 
     code = mailer.last_code()
@@ -95,7 +98,9 @@ def test_the_whole_ceremony(parts, merti):
     assert merti.stage(token=token) is Stage.ISSUED
     aid, address, expires = issuer.issued[0]
     assert (aid, address) == (AID, "alice@example.com")
-    assert expires == clock.now + timedelta(days=90)
+    # 30 days, not 90: @pxfdnc makes expiry the substitute for revocation, so the window has to be
+    # short enough that waiting it out is an acceptable remedy for a wrong issuance (~6xbg).
+    assert expires == clock.now + timedelta(days=30)
 
 
 # -- step three: the identifier ---------------------------------------------------------------

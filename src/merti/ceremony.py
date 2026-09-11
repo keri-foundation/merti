@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from . import errors, oobi as oobis
+from . import code as code_mod, errors, oobi as oobis
 from .ports import Identifiers, Issuer, Mailer
 
 LIMITS = {"oobi": 2048, "signature": 4096, "address": 254, "code": 64, "token": 128}
@@ -26,9 +26,10 @@ LIMITS = {"oobi": 2048, "signature": 4096, "address": 254, "code": 64, "token": 
 shape, shape before meaning. The numbers are generous — none of these is a document — and their
 job is to stop an unbounded value at the door, not to be a validation rule in disguise."""
 
-CODE_BYTES = 8
+CODE_BITS = code_mod.BITS
 """Entropy in the emailed code. `proof-of-control`'s `be` field records this in the credential, so
-it is a published property of the ceremony rather than an implementation detail."""
+it is a published property of the ceremony rather than an implementation detail. Read from
+:mod:`merti.code` rather than restated, so the published claim cannot drift from what is minted."""
 
 
 class Stage(StrEnum):
@@ -76,13 +77,17 @@ class Merti:
     """The service. One instance holds every ceremony in flight."""
 
     def __init__(self, *, identifiers: Identifiers, mailer: Mailer, issuer: Issuer,
-                 clock=None, entropy=None, ttl: timedelta = timedelta(minutes=30),
-                 validity: timedelta = timedelta(days=90)) -> None:
+                 clock=None, entropy=None, nonce=None, ttl: timedelta = timedelta(minutes=30),
+                 validity: timedelta = timedelta(days=30)) -> None:
         self._identifiers = identifiers
         self._mailer = mailer
         self._issuer = issuer
         self._clock = clock or (lambda: datetime.now())
-        self._entropy = entropy or (lambda: secrets.token_urlsafe(CODE_BYTES))
+        self._entropy = entropy or code_mod.mint
+        # The challenge nonce is NOT the emailed code and must not share its entropy. A code is
+        # retyped by a person, so it is eight Crockford characters; a nonce is handled by tooling
+        # end to end, so there is nothing to buy by shortening it and 256 bits costs nothing.
+        self._nonce = nonce or (lambda: secrets.token_urlsafe(32))
         self._ttl = ttl
         self._validity = validity
         self._by_aid: dict[str, Ceremony] = {}
@@ -103,7 +108,7 @@ class Merti:
                                 expires=self._clock() + self._ttl)
             self._by_aid[resolved.aid] = existing
         existing.witnesses = resolved.witnesses
-        existing.nonce = self._entropy()
+        existing.nonce = self._nonce()
         self._touch(existing)
         return Challenge(aid=existing.aid, witnesses=existing.witnesses, stage=existing.stage,
                          nonce=existing.nonce)
@@ -140,12 +145,17 @@ class Merti:
 
     def prove_address(self, *, token: str, code: str, signature: str) -> None:
         """Step six, answered. The code comes back signed, so it is bound to the same identifier."""
-        self._bound(code, field="code")
+        typed = code
+        self._bound(typed, field="code")
         self._bound(signature, field="signature")
         ceremony = self._held(token)
         self._demand(ceremony, Stage.CODE)
-        self._check_signature(ceremony, data=code.encode(), signature=signature)
-        if not secrets.compare_digest(code, ceremony.code or ""):
+        # Verified over the bytes the claimant actually signed — the code AS TYPED — while the
+        # comparison below reads both sides Crockford's way. The signature proves who typed it;
+        # normalization decides whether what they typed is the code.
+        self._check_signature(ceremony, data=typed.encode(), signature=signature)
+        if not secrets.compare_digest(code_mod.normalize(typed),
+                                      code_mod.normalize(ceremony.code or "")):
             raise errors.CODE_MISMATCH(aid=ceremony.aid)
         ceremony.stage = Stage.TERMS
         self._touch(ceremony)
