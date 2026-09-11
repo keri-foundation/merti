@@ -124,6 +124,61 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             here would assert an agreement that does not exist. Found before any code was written, which
             is the rhythm in @zwvdsj working as intended.
 
+    The emailed code is eight Crockford base32 characters, read back forgivingly = decision:
+      id: 2h9lmwd8
+      why: >
+        Forty bits, from an alphabet that omits I, L, O and U, with a decoder that folds I/L onto 1
+        and O onto 0, drops hyphens and ignores case. Chosen by Daniel 2026-09-11, replacing
+        `secrets.token_urlsafe(8)`.
+        The driver is the hand in the middle of this ceremony. The code leaves merti, becomes glyphs
+        in a mail client, and returns through a person who may retype rather than paste it, possibly
+        from a phone. `token_urlsafe` gave sixty-four bits of mixed-case base64 with `-` and `_` in
+        it — stronger, and unreadable. That is strength against an attack nobody is mounting, bought
+        with the failure mode that actually occurs, which is a transcription error that reads to the
+        person as "it says my code is wrong when it isn't".
+        THE TOLERANCE IS THE WHOLE REASON TO PICK THIS ALPHABET. An encoder that emits unambiguous
+        characters while the decoder still rejects the ambiguous ones has paid Crockford's cost and
+        declined its benefit, so `normalize` is asserted in the suite rather than assumed. It
+        forgives transcription of a CORRECT reading and nothing else: a wrong character is a wrong
+        code, and the tolerance never covers a guess.
+        Rejected six numeric digits, which the schema's own `be` description reaches for as its
+        example (~20 bits): that is the weakest thing a person will accept, and there is no reason to
+        sit at the floor when eight characters is barely worse to type. Rejected keeping sixty-four
+        bits: see above. Forty bits against a single-use code under a thirty-minute TTL, behind the
+        rate limiting ~6imv owes, is a wide margin.
+        THE SIGNATURE IS OVER WHAT WAS TYPED, NOT OVER WHAT WAS MEANT. @j3q3fg has the claimant sign
+        the code, so normalizing before verifying would check a signature against bytes the claimant
+        never saw. merti verifies over the typed bytes and compares the normalized forms: the
+        signature establishes who typed it, normalization decides whether what they typed is the
+        code. Getting that order backwards would reject every honest transcription.
+        CONSEQUENCE FOR THE CREDENTIAL, and it is why this is a decision rather than a detail: the
+        strength is PUBLISHED. `proof-of-control`'s `be` field records what the challenge was worth
+        and a verifier reads that number to decide what the credential is evidence of. So `be` is
+        computed from the code module rather than written down anywhere, and the published claim
+        cannot drift from what is minted. The challenge nonce is deliberately NOT this — it is
+        handled by tooling end to end, so it stays at 256 bits and shares nothing with the code.
+
+    The validity window is thirty days = [~6xbg] decision:
+      id: 9ugsrvtz
+      why: >
+        Credentials merti issues expire thirty days out, down from the ninety the prototype carried.
+        @pxfdnc made expiry the SUBSTITUTE for revocation — "if merti learns an issuance was wrong,
+        the remedy is to wait out the expiry and refuse the renewal" — and that sentence is only
+        honest if the window is short enough for waiting to be an acceptable answer. Ninety days is
+        not: a quarter of a year holding a credential merti knows is wrong, with no way to withdraw
+        it, is a revocation story in name only.
+        Rejected going shorter still. Seven days would make the remedy nearly immediate, and it would
+        also make the ceremony a monthly chore for anyone who depends on the credential — and the
+        thing being attested, control of an email address, does not usually change weekly. A window
+        has to be short against the harm and long against the friction, and thirty days is the least
+        uncomfortable place between them for THIS resource. It is not a house default: a ceremony
+        attesting something that decays faster should choose its own, which is why the value is a
+        constructor argument and not a constant.
+        Accepted tradeoff, stated because it is the real cost: a wrong issuance stands for up to a
+        month, and every holder re-walks the ceremony twelve times a year. If the re-walk turns out
+        to be what people complain about, the answer is renewal that reuses a live proof, not a
+        longer window — lengthening it would quietly dismantle @pxfdnc.
+
     Tranche one serves people who already run KERI tooling = constraint:
       id: qy4is7
       why: >
