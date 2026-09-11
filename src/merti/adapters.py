@@ -42,7 +42,7 @@ from bakobo.errors import BakoboError
 from heti.anchored.consume import resolve as anchored
 from heti.anchored.consume.types import Evidence, Segment
 
-from . import errors, oobi as oobis
+from . import errors, oobi as oobis, schemas
 from .ports import Resolved
 
 OOBI_FETCH_CAP = 32 * 1024 * 1024
@@ -212,14 +212,10 @@ class HetiIssuer:
     def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
         issuance = _run(self.registry.issue(
             schema=self.schema,
-            attributes={
-                # mailto: is the corpus's stated convention for an email resource; the schema
-                # enforces no regex, so the convention is merti's to honour.
-                "res": f"mailto:{address}",
-                "be": self.entropy_bits,
-                "assertDate": _stamp(self.clock()),
-                "validUntil": _stamp(expires),
-            },
+            attributes=schemas.proof_of_control_attributes(
+                address=address, expires=expires, entropy_bits=self.entropy_bits,
+                asserted=self.clock(),
+            ),
             issuee=aid,
             rules=self.rules,
         ))
@@ -229,9 +225,6 @@ class HetiIssuer:
         )
 
 
-def _stamp(when: datetime) -> str:
-    """ISO-8601 with an offset, which is what the schema's date-time format wants."""
-    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).isoformat()
 
 
 def open_issuer(*, home: str, passcode: str, alias: str, witnesses, schema_raw: bytes,

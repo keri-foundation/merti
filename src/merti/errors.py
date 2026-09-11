@@ -44,6 +44,23 @@ OOBI_OVERSIZE = ErrorCode(
          "to be a web address.",
 )
 
+ISSUER_UNREACHABLE = ErrorCode(
+    "e.env.issuer.unreachable.r",
+    "I could not reach the service that mints credentials.",
+    detail="The issuing service at {where} did not answer.",
+    args=("where",),
+    hint="This is my side, not yours. Nothing was issued, so trying again costs you nothing.",
+)
+
+ISSUER_REFUSED = ErrorCode(
+    "e.state.conflict.issuer.f",
+    "The service that mints credentials refused to.",
+    detail="The issuing service answered {status} with {code}: {because}.",
+    args=("status", "code", "because"),
+    hint="Nothing was issued. The reason belongs to the issuing service rather than to what you "
+         "submitted, so repeating the ceremony is unlikely to change it.",
+)
+
 MAIL_UNDELIVERABLE = ErrorCode(
     "e.env.mail.undeliverable.r",
     "I could not send the code just now.",

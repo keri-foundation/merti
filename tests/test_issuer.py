@@ -16,7 +16,7 @@ import pytest
 from heti.testing import Baseline
 
 from merti import schemas
-from merti.adapters import HetiIssuer, _stamp, open_issuer
+from merti.adapters import HetiIssuer, open_issuer
 
 RULES = {"d": "", "disclaimer": "Bakobo verified control of this address and nothing else."}
 BITS = 64
@@ -92,7 +92,7 @@ def test_a_witnessless_posture_must_be_said_rather_than_defaulted():
 ])
 def test_a_naive_deadline_is_read_as_utc_rather_than_rejected(when, expected):
     """merti's ceremony clock is naive by default, and the schema's format wants an offset."""
-    assert _stamp(when).endswith(expected)
+    assert schemas.stamp(when).endswith(expected)
 
 
 def test_the_vendored_schema_is_the_said_merti_promises(issuer):
