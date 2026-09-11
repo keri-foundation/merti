@@ -99,7 +99,7 @@ def test_the_whole_ceremony(parts, merti):
     aid, address, expires = issuer.issued[0]
     assert (aid, address) == (AID, "alice@example.com")
     # 30 days, not 90: @pxfdnc makes expiry the substitute for revocation, so the window has to be
-    # short enough that waiting it out is an acceptable remedy for a wrong issuance (~6xbg).
+    # short enough that waiting it out is an acceptable remedy for a wrong issuance.
     assert expires == clock.now + timedelta(days=30)
 
 

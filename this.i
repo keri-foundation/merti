@@ -158,7 +158,7 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         cannot drift from what is minted. The challenge nonce is deliberately NOT this — it is
         handled by tooling end to end, so it stays at 256 bits and shares nothing with the code.
 
-    The validity window is thirty days = [~6xbg] decision:
+    The validity window is thirty days = decision:
       id: 9ugsrvtz
       why: >
         Credentials merti issues expire thirty days out, down from the ninety the prototype carried.
