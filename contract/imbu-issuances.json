@@ -1,0 +1,83 @@
+{
+  "contract": "imbu-issuances",
+  "revision": 1,
+  "stated": "2026-09-12",
+  "consumer": "bakobo/merti",
+  "provider": "bakobo/imbu",
+  "why": "merti's Issuer port can be served by imbu's control plane instead of by a lockbox merti holds (merti this.i @qnhbnf). This file is what merti depends on. merti replays it against its own client to prove it sends this; imbu vendors it and replays it against its real app to prove it accepts this. Neither side may edit it alone.",
+  "route": {
+    "method": "POST",
+    "path": "/v1/imbu/issuances"
+  },
+  "signing": {
+    "dialect": "heti.ephemeral, the KERI flavour of RFC 9421",
+    "why_not_plain_rfc9421": "imbu verifies with heti's KERI dialect, which covers signify-resource and signify-timestamp. A valid plain RFC 9421 signature is refused. heti's ephemeral bundle is itself a translation layer over bakobo/fiki, so signing through heti is the same implementation with the right dialect.",
+    "signer_kind": "non-transferable",
+    "signer_note": "A bare Ed25519 key whose public half IS the AID (B...). No lockbox, nothing to rotate, nothing for a verifier to fetch. Registered once with imbu as a configured controller.",
+    "covered_components": [
+      "Signify-Resource",
+      "@method",
+      "@path",
+      "Signify-Timestamp",
+      "Content-Digest"
+    ],
+    "content_digest_required": "whenever there is a body at all, imbu requires content-digest among the covered components, not merely present as a header"
+  },
+  "cases": [
+    {
+      "name": "issue-email-proof-of-control",
+      "why": "The only issuance merti performs today. imbu names the schema, the registry and the issuing facet; merti names the recipient and builds the attributes.",
+      "request": {
+        "body": {
+          "recipient": "EClaimantAidTheCeremonyBoundItselfTo000000",
+          "attributes": {
+            "res": "mailto:alice@example.com",
+            "be": 40,
+            "assertDate": "2026-09-12T12:00:00+00:00",
+            "validUntil": "2026-10-12T12:00:00+00:00"
+          },
+          "message": "Proof that you control this email address."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body_requires": ["grant"],
+        "grant_encoding": "base64",
+        "grant_note": "An IPEX grant conveying the credential. merti hands the bytes to the claimant's tooling to admit; it never parses them."
+      }
+    },
+    {
+      "name": "issue-without-an-optional-message",
+      "why": "A ceremony with no covering note should not have to send an empty string to say so. imbu's own resource docstring states this, so merti relies on it.",
+      "request": {
+        "body": {
+          "recipient": "EClaimantAidTheCeremonyBoundItselfTo000000",
+          "attributes": {
+            "res": "mailto:bob@example.com",
+            "be": 40,
+            "assertDate": "2026-09-12T12:00:00+00:00",
+            "validUntil": "2026-10-12T12:00:00+00:00"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body_requires": ["grant"],
+        "grant_encoding": "base64"
+      }
+    }
+  ],
+  "refusal_envelope": {
+    "why": "merti surfaces imbu's reason rather than restating it, so the shape of a refusal is part of the contract even though which refusal fires is not.",
+    "applies_to": "any response with status >= 400",
+    "media_type": "application/problem+json",
+    "body_requires": ["code"],
+    "body_note": "RFC 9457 problem+json carrying imbu's own coded error. merti reads `code` and `detail` and reports them as the issuing service's reason.",
+    "merti_behaviour": "Any 4xx or 5xx becomes merti's e.state.conflict.issuer.f, carrying imbu's status and code. Nothing is issued, and merti says so."
+  },
+  "not_used": {
+    "why": "Recorded so that a later reader does not assume merti simply has not got round to these.",
+    "routes": ["/v1/imbu/resolutions", "/v1/imbu/verifications", "/v1/imbu/confirmations"],
+    "reason": "resolve_other goes through heti's Lockbox.add_other, which writes an address-book entry heti has no verb to remove — imbu's own tick 73xp. merti resolves by replaying an OOBI's bytes through heti's pure path and keeps no contact. Resolution needs no keys, which is the only thing imbu is wanted for here."
+  }
+}
