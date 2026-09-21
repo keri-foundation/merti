@@ -27,24 +27,25 @@ controller under its derive-then-configure rule (imbu @9lsumfcm). There is nothi
 nothing for a verifier to fetch. That answers the question imbu's tick ``2cja`` opened: imbu's
 control plane now verifies both signer kinds, and this is the ephemeral one.
 
-The signing goes through ``heti.ephemeral``, not through ``fiki`` directly, and the reason is
-narrow: imbu verifies with heti's KERI dialect, which covers ``signify-resource`` and
-``signify-timestamp`` rather than plain RFC 9421. heti's ephemeral bundle is itself a translation
-layer over fiki, so this is the same implementation either way — using heti's entry point is what
-guarantees the dialect matches the one on the far side.
+The signing goes through ``fiki`` directly, in plain RFC 9421, and never through ``heti.ephemeral``
+(``this.i`` @6vwwglyb). imbu's control plane answers two dialects and picks between them on the
+wire: a request carrying ``Signify-Resource`` is verified as heti's KERI flavour, and one without
+it is offered to fiki, which finds the signer's key inline in ``keyid``. The plain arm covers
+``@authority`` and ``@query``, which the KERI arm structurally cannot, so it is the stronger of the
+two rather than merely the lighter. This does not remove heti from merti — ``adapters.py`` still
+resolves KELs — but nothing on the SIGNING path holds any KERI now.
 """
 
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import httpx
-from heti.ephemeral import sign_request
+from fiki import sign_request
 
 from . import errors, schemas
 
@@ -52,26 +53,25 @@ ISSUANCES_PATH = "/v1/imbu/issuances"
 """imbu's control-plane route for minting and conveying. Its fixed-segment shape is imbu's URL
 standard, so merti states the path rather than composing one."""
 
-SIGNED_FIELDS = (
-    "Signify-Resource", "@method", "@path", "Signify-Timestamp", "Content-Digest",
-)
+SIGNED_FIELDS = ("@method", "@authority", "@path", "@query", "content-digest")
 """What every request covers.
 
-``Content-Digest`` is beyond heti's ``DEFAULT_FIELDS`` and is not optional here: imbu requires it
-among the covered components whenever there is a body at all
-(``control/auth.py``: ``required = REQUIRED_COMPONENTS + ((CONTENT_DIGEST,) if body else ())``).
-A signature that covered the method and path but not the body would authenticate a message that
-once came from merti rather than the instruction merti actually sent.
+The first four are imbu's ``VANILLA_REQUIRED_COMPONENTS``, which are also fiki's ``DEFAULT_COVERED``
+— written out rather than inherited, so a fiki that changed its defaults fails a test here instead
+of quietly moving what merti signs. imbu writes the same set out for the same reason.
+
+``content-digest`` is the fifth because imbu requires it among the covered components whenever
+there is a body at all, on both dialects (``control/auth.py``:
+``required = claim.required + ((CONTENT_DIGEST,) if body else ())``). A signature that covered the
+method and path but not the body would authenticate a message that once came from merti rather than
+the instruction merti actually sent. fiki refuses outright to sign a request that carries a body
+whose digest the caller excluded, so this is belt and braces on merti's side of a guarantee fiki
+already enforces.
 """
 
 DEFAULT_TIMEOUT = 30.0
 """Longer than the identifier port's ten seconds: behind this call imbu anchors a registry event
 and collects witness receipts, which is slower than fetching one KEL."""
-
-
-def content_digest(body: bytes) -> str:
-    """The RFC 9530 Content-Digest, in the one algorithm imbu accepts."""
-    return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
 
 
 @dataclass
@@ -80,7 +80,8 @@ class ImbuIssuer:
 
     base_url: str
     key: object
-    """A ``heti.ephemeral.EphemeralKey`` — a bare Ed25519 key, no lockbox, no passcode."""
+    """A ``fiki.Key`` — a bare Ed25519 key whose public half is its own AID, no lockbox, no
+    passcode. Nothing to rotate and nothing for imbu to fetch, because the request carries it."""
     entropy_bits: int
     message: str = "Proof that you control this email address."
     timeout: float = DEFAULT_TIMEOUT
@@ -98,14 +99,20 @@ class ImbuIssuer:
             "message": self.message,
         }, separators=(",", ":")).encode()
 
-        headers = {"content-type": "application/json", "content-digest": content_digest(body)}
-        headers.update(sign_request(key=self.key, method="POST", path=ISSUANCES_PATH,
-                                    headers=headers, fields=SIGNED_FIELDS))
-        answer = self._post(body, headers)
+        # The WHOLE url, not the path: ``@authority`` and ``@query`` are derived components, so
+        # fiki reads them off the URL merti is about to address rather than being told them.
+        where = f"{self.base_url.rstrip('/')}{ISSUANCES_PATH}"
+        headers = {"content-type": "application/json"}
+        # fiki computes the Content-Digest over the body it is handed and returns it among the
+        # headers, which is why merti does not compute one: the guarantee fiki sells is that the
+        # body it covered is the body it was given, and a digest merti made separately would be a
+        # second opinion about the same bytes.
+        headers.update(sign_request(key=self.key, method="POST", url=where,
+                                    headers=headers, body=body, covered=SIGNED_FIELDS))
+        answer = self._post(where, body, headers)
         return base64.b64decode(_granted(answer))
 
-    def _post(self, body: bytes, headers: dict):
-        where = f"{self.base_url.rstrip('/')}{ISSUANCES_PATH}"
+    def _post(self, where: str, body: bytes, headers: dict):
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 answer = client.post(where, content=body, headers=headers)

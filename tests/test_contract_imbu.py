@@ -13,11 +13,14 @@ real one (``~2jlo``).
 import json
 import pathlib
 
+import base64
+import hashlib
+
 import httpx
 import pytest
-from heti.ephemeral import EphemeralKey
+from fiki import Key
 
-from merti.imbu import ISSUANCES_PATH, ImbuIssuer, content_digest
+from merti.imbu import ISSUANCES_PATH, ImbuIssuer
 
 CONTRACT = json.loads(
     (pathlib.Path(__file__).parent.parent / "contract" / "imbu-issuances.json").read_text()
@@ -31,9 +34,14 @@ def _client(answer):
         seen["request"] = request
         return answer(request)
 
-    made = ImbuIssuer(base_url="http://127.0.0.1:9999", key=EphemeralKey.generate(),
+    made = ImbuIssuer(base_url="http://127.0.0.1:9999", key=Key.generate(),
                       entropy_bits=40, transport=httpx.MockTransport(handle))
     return made, seen
+
+
+def _digest(body: bytes) -> str:
+    """RFC 9530, recomputed here rather than imported so the assertion is independent of fiki."""
+    return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
 
 
 def test_the_contract_names_the_route_merti_actually_posts_to():
@@ -47,9 +55,22 @@ def test_merti_covers_every_component_the_contract_says_it_covers():
 
 
 def test_merti_signs_as_the_signer_kind_the_contract_states():
-    key = EphemeralKey.generate()
+    key = Key.generate()
     assert CONTRACT["signing"]["signer_kind"] == "non-transferable"
     assert key.aid.startswith("B")
+
+
+def test_merti_sends_nothing_that_would_route_it_to_the_other_dialect():
+    """The contract calls this absence load-bearing, so it is asserted rather than described.
+
+    imbu picks a dialect on the presence of Signify-Resource alone and does not fall back, so a
+    merti that sent one would be verified on the arm it no longer signs for.
+    """
+    made, seen = _client(lambda request: httpx.Response(200, json={"grant": "AAA="}))
+    made.issue(aid="EClaimant", address="a@b.c",
+               expires=__import__("datetime").datetime(2026, 10, 12))
+    assert "dialect_is_a_deployment_property" in CONTRACT["signing"]
+    assert "signify-resource" not in {name.lower() for name in seen["request"].headers}
 
 
 @pytest.mark.parametrize("case", CONTRACT["cases"], ids=[c["name"] for c in CONTRACT["cases"]])
@@ -99,7 +120,7 @@ def test_the_digest_requirement_is_not_merely_a_header():
     authenticate a message that once came from merti rather than the instruction merti sent."""
     made, seen = _client(lambda request: httpx.Response(200, json={"grant": "AAA="}))
     made.issue(aid="E", address="a@b.c", expires=__import__("datetime").datetime(2026, 10, 12))
-    assert seen["request"].headers["content-digest"] == content_digest(seen["request"].content)
+    assert seen["request"].headers["content-digest"] == _digest(seen["request"].content)
     assert "content-digest" in seen["request"].headers["signature-input"].lower()
 
 

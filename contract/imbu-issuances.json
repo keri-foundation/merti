@@ -1,7 +1,13 @@
 {
   "contract": "imbu-issuances",
-  "revision": 1,
-  "stated": "2026-09-12",
+  "revision": 2,
+  "stated": "2026-09-21",
+  "supersedes": {
+    "revision": 1,
+    "stated": "2026-09-12",
+    "what_changed": "merti moved from heti's KERI dialect of RFC 9421 to plain RFC 9421 as bakobo/fiki produces it, so the whole `signing` block is restated. Revision 1's `why_not_plain_rfc9421` asserted that imbu refuses a valid plain RFC 9421 signature; that was true when written and imbu's this.i @53rtolqu made it false, which is what prompted this revision (imbu tick 6mm4). Nothing in `route`, `cases` or `refusal_envelope` changed for this reason.",
+    "how_to_read_a_revision": "A revision moves the sha256 that imbu's vendored copy pins, so imbu must land a matching commit. Neither side revises this file alone (dev/standards/contracts.md)."
+  },
   "consumer": "bakobo/merti",
   "provider": "bakobo/imbu",
   "why": "merti's Issuer port can be served by imbu's control plane instead of by a lockbox merti holds (merti this.i @qnhbnf). This file is what merti depends on. merti replays it against its own client to prove it sends this; imbu vendors it and replays it against its real app to prove it accepts this. Neither side may edit it alone.",
@@ -10,18 +16,22 @@
     "path": "/v1/imbu/issuances"
   },
   "signing": {
-    "dialect": "heti.ephemeral, the KERI flavour of RFC 9421",
-    "why_not_plain_rfc9421": "imbu verifies with heti's KERI dialect, which covers signify-resource and signify-timestamp. A valid plain RFC 9421 signature is refused. heti's ephemeral bundle is itself a translation layer over bakobo/fiki, so signing through heti is the same implementation with the right dialect.",
+    "dialect": "plain RFC 9421, as bakobo/fiki produces it",
+    "dialect_is_a_deployment_property": "imbu answers two dialects and discriminates on the wire rather than by a fallback cascade: a request carrying Signify-Resource is verified as heti's KERI flavour, and one without it is offered to fiki, which finds the signer's key inline in keyid. merti sends NO Signify-Resource header, and that absence is load-bearing rather than incidental — sending one would route the request to an arm merti no longer signs for. imbu's tick 6kv5 intends to pin one dialect per controller and refuse the other from that AID, at which point this field is what says which one merti is.",
+    "why_plain_rather_than_keri": "The plain arm is stronger, not merely lighter. It covers @authority and @query, and keripy's ending.siginput structurally cannot cover a query string — so on the KERI arm a signed request and the same request with its query rewritten carry the same valid signature. merti's issuances are POSTs with no query today, so this is a class of hole merti stops being exposed to rather than a live one being closed.",
+    "what_this_does_not_change": "merti still depends on heti and on keripy behind it. adapters.py resolves OOBIs and verifies the claimant's ceremony signatures through heti.anchored.consume, which is KERI work nothing plain can do. What holds no KERI now is merti's SIGNING path, not merti.",
     "signer_kind": "non-transferable",
-    "signer_note": "A bare Ed25519 key whose public half IS the AID (B...). No lockbox, nothing to rotate, nothing for a verifier to fetch. Registered once with imbu as a configured controller.",
+    "signer_note": "A bare Ed25519 key whose public half IS the AID (B...). No lockbox, nothing to rotate, nothing for a verifier to fetch. Registered once with imbu as a configured controller. On this dialect the key rides in the keyid parameter inside Signature-Input rather than in a header of its own, and imbu rebuilds the AID from it with fiki's own to_aid.",
     "covered_components": [
-      "Signify-Resource",
       "@method",
+      "@authority",
       "@path",
-      "Signify-Timestamp",
-      "Content-Digest"
+      "@query",
+      "content-digest"
     ],
-    "content_digest_required": "whenever there is a body at all, imbu requires content-digest among the covered components, not merely present as a header"
+    "covered_components_note": "The first four are imbu's VANILLA_REQUIRED_COMPONENTS, which are also fiki's DEFAULT_COVERED. Both sides write the set out rather than importing it, so a fiki that changed its defaults fails a test on each side instead of silently moving what is demanded and what is sent.",
+    "content_digest_required": "whenever there is a body at all, imbu requires content-digest among the covered components, not merely present as a header. This holds on both dialects: imbu computes required as claim.required + ((CONTENT_DIGEST,) if body else ()).",
+    "content_digest_is_fikis_to_compute": "merti hands fiki the body and fiki returns the Content-Digest header it covered. merti computes no digest of its own, because a separately computed one would be a second opinion about the same bytes. On this dialect fiki also verifies the digest on imbu's behalf, and imbu deliberately does not recheck it (imbu control/auth.py) — whoever performs the check owns which algorithms count."
   },
   "cases": [
     {

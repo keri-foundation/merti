@@ -5,22 +5,23 @@ authenticator demands — the right route, a signature covering the body, a dige
 recompute — and that every way imbu can refuse becomes something a person can read. The far side
 is exercised for real by the pool oracle when an imbu is actually running.
 
-The signing is NOT stubbed. It goes through heti's ephemeral bundle with a real Ed25519 key, and
-the headers are checked against what imbu's own auth module requires, so a dialect drift shows up
-here rather than as a 401 in a deployment.
+The signing is NOT stubbed. It goes through fiki with a real Ed25519 key, and the headers are
+checked against what imbu's own auth module requires of the plain dialect, so a dialect drift shows
+up here rather than as a 401 in a deployment (`this.i` @6vwwglyb).
 """
 
 import base64
+import hashlib
 import json
 from datetime import datetime, timezone
 
 import httpx
 import pytest
 from bakobo.errors import BakoboError
-from heti.ephemeral import EphemeralKey
+from fiki import DEFAULT_COVERED, Key, to_aid
 
 from merti import errors
-from merti.imbu import ISSUANCES_PATH, ImbuIssuer, content_digest
+from merti.imbu import ISSUANCES_PATH, SIGNED_FIELDS, ImbuIssuer
 from merti.ports import Issuer
 
 WHEN = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
@@ -28,7 +29,12 @@ EXPIRES = datetime(2026, 10, 11, 12, 0, tzinfo=timezone.utc)
 GRANT = b"-IPEX-GRANT-BYTES-not-really-cesr"
 
 
-def _issuer(answer, *, key=None):
+def _digest(body: bytes) -> str:
+    """RFC 9530, recomputed here rather than imported so the assertion is independent of fiki."""
+    return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
+
+
+def _issuer(answer, *, key=None, base_url="http://127.0.0.1:9999"):
     """An ImbuIssuer whose imbu is whatever ``answer`` decides, plus what it was sent."""
     seen = {}
 
@@ -36,7 +42,7 @@ def _issuer(answer, *, key=None):
         seen["request"] = request
         return answer(request)
 
-    made = ImbuIssuer(base_url="http://127.0.0.1:9999", key=key or EphemeralKey.generate(),
+    made = ImbuIssuer(base_url=base_url, key=key or Key.generate(),
                       entropy_bits=40, clock=lambda: WHEN,
                       transport=httpx.MockTransport(handle))
     return made, seen
@@ -44,6 +50,13 @@ def _issuer(answer, *, key=None):
 
 def _granting(request):
     return httpx.Response(200, json={"grant": base64.b64encode(GRANT).decode()})
+
+
+def _covered(request) -> list[str]:
+    """The components a request's Signature-Input says the signature covers."""
+    raw = request.headers["signature-input"]
+    inside = raw[raw.index("(") + 1:raw.index(")")]
+    return [item.strip('"') for item in inside.split()]
 
 
 def test_the_adapter_satisfies_the_port():
@@ -83,20 +96,43 @@ def test_merti_names_no_schema_because_imbu_owns_it():
 
 
 def test_the_request_carries_the_signature_headers_imbus_auth_reads():
+    """The plain dialect is two headers, and imbu refuses a request carrying only one of them."""
     made, seen = _issuer(_granting)
     made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
-    headers = {name.lower(): value for name, value in seen["request"].headers.items()}
-    # The four wire names imbu's auth module names as the dialect it reads.
-    for required in ("signature-input", "signature", "signify-resource", "signify-timestamp"):
-        assert required in headers, required
+    headers = {name.lower() for name in seen["request"].headers}
+    assert "signature-input" in headers
+    assert "signature" in headers
 
 
-def test_the_signer_identifies_itself_as_its_own_key():
-    """A bare Ed25519 key whose public half IS the AID — no lockbox, nothing to fetch."""
-    key = EphemeralKey.generate()
+def test_merti_sends_no_signify_resource_because_that_header_picks_the_other_dialect():
+    """imbu discriminates on this header alone, and it is not a preference.
+
+    A request carrying ``Signify-Resource`` is verified as heti's KERI flavour whether or not that
+    header is any good — imbu's ``read_claim`` is deliberately not a fallback cascade. So merti
+    sending one out of habit would route every request to the arm merti no longer signs for, and
+    the failure would be a 401 naming a signer rather than anything about the dialect.
+    """
+    made, seen = _issuer(_granting)
+    made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    headers = {name.lower() for name in seen["request"].headers}
+    assert "signify-resource" not in headers
+    assert "signify-timestamp" not in headers
+
+
+def test_the_signer_identifies_itself_by_carrying_its_key_inline():
+    """A bare Ed25519 key whose public half IS the AID — no lockbox, nothing for imbu to fetch.
+
+    On the plain dialect the key rides in ``keyid`` inside Signature-Input rather than in a header
+    of its own, and imbu builds the AID from it with fiki's own ``to_aid``. This asserts the round
+    trip imbu performs, not merely that some keyid is present.
+    """
+    key = Key.generate()
     made, seen = _issuer(_granting, key=key)
     made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
-    assert seen["request"].headers["signify-resource"] == key.aid
+    raw = seen["request"].headers["signature-input"]
+    keyid = raw.split('keyid="', 1)[1].split('"', 1)[0]
+    decoded = base64.b64decode(keyid + "=" * (-len(keyid) % 4), altchars=b"-_", validate=True)
+    assert to_aid(decoded) == key.aid
     assert key.aid.startswith("B")
 
 
@@ -104,18 +140,54 @@ def test_the_body_digest_is_sent_and_matches_the_body():
     """imbu recomputes it and refuses a mismatch, so a wrong one is worse than none."""
     made, seen = _issuer(_granting)
     made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
-    assert seen["request"].headers["content-digest"] == content_digest(seen["request"].content)
+    assert seen["request"].headers["content-digest"] == _digest(seen["request"].content)
 
 
-def test_the_digest_is_covered_by_the_signature():
-    """imbu requires content-digest among the covered components whenever there is a body.
+def test_every_component_imbu_requires_of_the_plain_dialect_is_covered():
+    """imbu's VANILLA_REQUIRED_COMPONENTS, plus content-digest because there is a body.
 
-    A signature over method and path alone would authenticate a message that once came from merti
-    rather than the instruction merti actually sent.
+    imbu enforces each dialect's own floor rather than the intersection, and the floor for this one
+    is four components rather than the KERI arm's four different ones.
     """
     made, seen = _issuer(_granting)
     made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
-    assert "content-digest" in seen["request"].headers["signature-input"].lower()
+    covered = _covered(seen["request"])
+    for required in ("@method", "@authority", "@path", "@query", "content-digest"):
+        assert required in covered, required
+
+
+def test_a_query_string_appended_after_signing_breaks_the_signature():
+    """The reason this arm is stronger and not merely lighter (`this.i` @6vwwglyb).
+
+    keripy's ``ending.siginput`` structurally cannot cover a query string, so on the KERI arm a
+    signed request and the same request with a query appended carry the same valid signature. This
+    replays merti's real headers through fiki's verifier — imbu's own verifier on this arm — twice:
+    once against the URL merti addressed, and once against that URL with a query bolted on. The
+    first must verify and the second must not, which is the property, rather than the presence of a
+    component name over an empty query.
+    """
+    from fiki import verify_request
+    from fiki.errors import SignatureMismatch
+
+    made, seen = _issuer(_granting)
+    made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    request = seen["request"]
+    headers, body = dict(request.headers), request.content
+
+    assert verify_request(method="POST", url=str(request.url), headers=headers,
+                          body=body, max_age=None).aid == made.key.aid
+    with pytest.raises(SignatureMismatch):
+        verify_request(method="POST", url=f"{request.url}?limit=1000000", headers=headers,
+                       body=body, max_age=None)
+
+
+def test_what_merti_covers_is_stated_here_rather_than_inherited_from_fiki():
+    """Written out so a fiki that changed its defaults fails a test instead of moving merti's floor.
+
+    imbu writes the same set out for the same reason, in ``control/auth.py``. The two are held
+    together by this assertion and by imbu's own ``test_vanilla_controller``.
+    """
+    assert tuple(SIGNED_FIELDS) == DEFAULT_COVERED + ("content-digest",)
 
 
 def test_an_unreachable_imbu_is_reported_as_such_and_names_nothing_issued():
