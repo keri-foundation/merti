@@ -375,6 +375,45 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
                 direction to fail and is still a way to be surprised. imbu refuses X-Forwarded-For
                 (@5xvju0cf), so there is no header that would paper over it.
 
+        An issuance yields a name as well as a grant = decision:
+          id: qisa6jvt
+          why: >
+            The Issuer port returns `Issued(grant, said)` rather than the grant bytes alone, and
+            both adapters name what they minted. The SAID is the credential's only name and the
+            sole handle for revoking it later (@ybglap6e), and issuance is the cheapest moment to
+            learn it as well as the only moment merti is guaranteed to be standing there. imbu's
+            control plane started answering `{"grant", "said"}` at its @qibdz63o; before that the
+            answer carried no name at all.
+            Rejected: leaving the port at bytes and asking imbu for the name when it is wanted.
+            There is no cheap later. imbu's only public reader scans and parses everything the
+            facet has ever issued (imbu tick 77pt), and merti would have to identify which row is
+            its credential by content — content merti deliberately never parses, because the grant
+            is bytes merti hands over and does not read (@qnhbnf). An interface that can only be
+            used by breaking another decision is not an interface.
+            Rejected: returning a tuple. Revocation already wants a second field out of this call
+            and a named record survives the third, which the seam @t53nhw built is supposed to.
+            BOTH ARMS NAME IT, and the cost of that is worth stating. heti's `Issuance` carries
+            acdc, chain, kel and the nonce paths, and no SAID — so `adapters.HetiIssuer` recovers
+            the name the same way imbu does, by matching the bytes it was just handed against
+            `facet.credentials(role="issued")`. That is an O(n) scan of everything the facet ever
+            issued, on every issuance, and it is now imbu's known-bad workaround living in a second
+            repo. Carried deliberately rather than avoided by letting one arm return no name: a
+            port that promises a credential's name on one adapter and not the other is not a seam,
+            it is a coin flip at deployment time, and the arm that would have been excused is the
+            one merti is supposed to be able to swap to. The fix is one line in heti — `Issuance`
+            should carry the SAID heti already computes when it retains the credential — and it
+            retires both copies at once (~3ugk).
+            Accepted tradeoff, and it is the one that matters: merti holds the name in the ceremony
+            record, which is in memory under a TTL (@5ao43h), so a restart drops it and the
+            operator's handle on that credential with it. This decision does not fix that and
+            should not be read as having fixed it — what it does is make the name available at the
+            moment it is cheap, so that persisting it is a change to ~3zsw rather than a search for
+            something unrecoverable.
+            The name also goes back to the claimant in merti's own response. It is the name of
+            their credential, they learn it the moment they admit the grant anyway, so withholding
+            it would buy no privacy — and a holder who later wants to ask whether their credential
+            still stands needs exactly this string.
+
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
       why: >
