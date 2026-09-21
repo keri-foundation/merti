@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from falcon import testing
 
-from merti.cli import NO_REAL_ADAPTERS, main, parser
+from merti import errors
+from merti.cli import NO_REAL_ADAPTERS, issuer_for, main, parser
 
 
 class Recorder:
@@ -47,3 +50,71 @@ def test_host_and_port_are_settable():
 def test_a_command_is_required():
     with pytest.raises(SystemExit):
         parser().parse_args([])
+
+
+# -- revoke (`this.i` @ybglap6e) ---------------------------------------------------------------
+
+class Revoker:
+    """Stands in for the imbu-backed issuer, so the suite drives revoke without a network."""
+
+    def __init__(self, raising=None) -> None:
+        self.built = None
+        self.revoked = []
+        self._raising = raising
+
+    def __call__(self, *, base_url, key_file):
+        self.built = (base_url, key_file)
+        return self
+
+    def revoke(self, *, said):
+        if self._raising is not None:
+            raise self._raising
+        self.revoked.append(said)
+
+
+def test_revoking_ends_the_named_credential_and_says_nothing_was_sent(capsys):
+    revoker = Revoker()
+    assert main(["revoke", "--said", "ECred", "--imbu", "http://127.0.0.1:9999",
+                 "--key", "/tmp/seed"], issuer=revoker) == 0
+    assert revoker.revoked == ["ECred"]
+    assert revoker.built == ("http://127.0.0.1:9999", "/tmp/seed")
+    out = capsys.readouterr().out
+    assert "revoked ECred" in out
+    # The holder is told nothing, and an operator should not have to read this.i to learn that.
+    assert "Nothing was sent to the holder" in out
+
+
+def test_a_refused_revocation_reports_the_reason_and_fails(capsys):
+    refusal = errors.REVOCATION_REFUSED(status="403", code="e.perm.denied.act.f",
+                                        because="holds no destroy point")
+    assert main(["revoke", "--said", "ECred", "--imbu", "http://x", "--key", "/tmp/seed"],
+                issuer=Revoker(raising=refusal)) == 1
+    assert "e.perm.denied.act.f" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("missing", ["--said", "--imbu", "--key"])
+def test_revoke_demands_all_three_of_what_it_needs(missing):
+    """None of them has a defensible default — least of all which credential to end."""
+    full = {"--said": "ECred", "--imbu": "http://x", "--key": "/tmp/seed"}
+    argv = ["revoke"]
+    for flag, value in full.items():
+        if flag != missing:
+            argv += [flag, value]
+    with pytest.raises(SystemExit):
+        parser().parse_args(argv)
+
+
+def test_the_seed_is_read_from_a_file_rather_than_argv(tmp_path):
+    """argv is readable by every process on the box, so a --key-seed flag would publish the key.
+
+    This drives the REAL issuer_for, which is otherwise the one path in the module that the
+    injectable seam hides.
+    """
+    from fiki import Key
+
+    key = Key.generate()
+    seed = tmp_path / "seed"
+    seed.write_text(base64.urlsafe_b64encode(key.seed).decode().rstrip("=") + "\n")
+    built = issuer_for(base_url="http://127.0.0.1:9999", key_file=str(seed))
+    assert built.key.aid == key.aid
+    assert built.base_url == "http://127.0.0.1:9999"

@@ -10,13 +10,18 @@ run merti for real by forgetting an argument.
 from __future__ import annotations
 
 import argparse
+import base64
+import pathlib
 
 import waitress
+from bakobo.errors import BakoboError
+from fiki import Key
 
 from .ceremony import Merti
 from .demo import run as demo_run
 from .fakes import FakeIdentifiers, FakeIssuer, FakeMailer
 from .http import app
+from .imbu import ImbuIssuer
 
 NO_REAL_ADAPTERS = (
     "merti has no real adapters yet: signature checking, mail, and issuance are all fakes.\n"
@@ -45,19 +50,51 @@ def parser() -> argparse.ArgumentParser:
                       help="the address the credential will attest control of")
     demo.add_argument("--home", default=None,
                       help="keep the issuer lockbox here instead of throwing it away")
+
+    revoke = sub.add_parser(
+        "revoke", help="end a credential this merti issued, by its SAID",
+        description="Asks this merti's imbu to revoke one credential. Revocation PUBLISHES and "
+                    "does not convey: it is complete when the TEL event settles and every "
+                    "verifier learns by replaying the TEL, so nothing is sent to the holder and "
+                    "there is nothing to hand back. Deliberately a command and not a route — "
+                    "merti's HTTP surface is public and unauthenticated, and a revocation door "
+                    "on it would be an unauthenticated destroy verb (this.i @ybglap6e).")
+    revoke.add_argument("--said", required=True,
+                        help="the credential to end, as merti reported it at issuance")
+    revoke.add_argument("--imbu", required=True,
+                        help="base URL of the imbu whose control plane issued it")
+    revoke.add_argument("--key", required=True, metavar="FILE",
+                        help="file holding this merti's controller seed, base64url. A FILE and "
+                             "never a flag or an environment variable: argv is readable by every "
+                             "process on the box")
     return parsed
 
 
-def main(argv=None, *, serve=waitress.serve) -> int:
+def issuer_for(*, base_url: str, key_file: str) -> ImbuIssuer:
+    """The imbu-backed issuer an operator's ``revoke`` will drive.
+
+    ``entropy_bits`` is zero because it is only ever read when building a credential's attributes,
+    and revoking builds none. Passing a made-up number that happens never to be used would be worse
+    than passing the one that says "not applicable here".
+    """
+    seed = pathlib.Path(key_file).read_text().strip()
+    return ImbuIssuer(base_url=base_url, entropy_bits=0,
+                      key=Key.from_seed(base64.urlsafe_b64decode(seed + "=" * (-len(seed) % 4))))
+
+
+def main(argv=None, *, serve=waitress.serve, issuer=issuer_for) -> int:
     """Run the CLI.
 
-    ``serve`` defaults to the real server and is injectable, so the suite can drive every line of
-    this function without binding a port — and without a coverage pragma, which would be a hole in
-    the gate rather than a test.
+    ``serve`` defaults to the real server and ``issuer`` to the real imbu client; both are
+    injectable, so the suite can drive every line of this function without binding a port or
+    reaching a network — and without a coverage pragma, which would be a hole in the gate rather
+    than a test.
     """
     options = parser().parse_args(argv)
     if options.command == "demo":
         return demo_run(address=options.address, home=options.home)
+    if options.command == "revoke":
+        return _revoke(options, issuer=issuer)
     if not options.fake:
         print(NO_REAL_ADAPTERS)
         return 2
@@ -65,4 +102,24 @@ def main(argv=None, *, serve=waitress.serve) -> int:
     service = Merti(identifiers=FakeIdentifiers(), mailer=mailer, issuer=FakeIssuer())
     print(f"merti (fakes only) on http://{options.host}:{options.port}")
     serve(app(service, mailer=mailer), host=options.host, port=options.port)
+    return 0
+
+
+def _revoke(options, *, issuer) -> int:
+    """End one credential, and say which — or report why nothing was ended.
+
+    A ``BakoboError`` is caught rather than allowed to traceback because an operator running a
+    command deserves the sentence the error already carries, and the two reasons that actually
+    happen here are both things they can act on: a controller grant with no destroy point, and a
+    credential that is not its registry's most recent (~2qdq).
+    """
+    try:
+        issuer(base_url=options.imbu, key_file=options.key).revoke(said=options.said)
+    except BakoboError as refused:
+        print(refused)
+        return 1
+    # Said rather than shown: there is nothing to show. imbu returns the grown chain and the KEL,
+    # merti reads neither, and a verifier learns by replaying the TEL (`this.i` @ybglap6e).
+    print(f"revoked {options.said}")
+    print("Nothing was sent to the holder. A verifier learns this by replaying the TEL.")
     return 0

@@ -68,13 +68,15 @@ The fake identifier port accepts the literal string `signed:<the bytes you were 
 |---|---|
 | [`this.i`](this.i) | The intent tree — the source of truth for why this repo is built the way it is. Read it before designing anything. |
 | [`docs/ceremony-email.md`](docs/ceremony-email.md) | The email proof-of-control walkthrough: the flow in the words the person reads, what they need before step one, and where it breaks. |
+| [`docs/revocation.md`](docs/revocation.md) | How an operator ends a credential merti issued, and the two limits that ship with it — imbu grants `destroy` by verb rather than by credential, and heti today revokes only a registry's most recent one. |
 | [`docs/initiative.md`](docs/initiative.md) | The analysis merti came out of: which of `bakobo/schema`'s credential types an oracle can judge, which belong to somebody else, the later phases, and what the dogfood buys them. |
 | [`reviews/`](reviews) | Permanent review records, one directory per run. |
 | `src/merti/ceremony.py` | The state machine. Everything the person walks, and nothing about email. |
 | `src/merti/ports.py` | The three seams — identifiers, mailer, issuer — shaped to heti's real signatures. |
 | `src/merti/oobi.py` | What an OOBI looks like, in one place, so the ceremony and both adapters cannot read one differently. |
 | `src/merti/fakes.py` | The fake adapters. They ship in the package because the prototype server runs on them. |
-| `src/merti/adapters.py` | The real ones. So far only the identifier seam, over heti's pure verification path — no lockbox, and the docstring says why. |
+| `src/merti/adapters.py` | The real ones over heti: the identifier seam on heti's pure verification path with no lockbox, and the issuer that does hold one. |
+| `src/merti/imbu.py` | The other issuer arm — imbu's control plane over plain RFC 9421, so merti holds no issuer keys. Issuance and revocation. |
 | `src/merti/http.py` | The falcon binding and RFC 9457 problem+json. |
 | `web/` | The unstyled React walk (Vite + TypeScript), built to static assets a deployment serves from the falcon process. |
 
@@ -88,4 +90,5 @@ It has paid for itself twice. Reading heti to answer two questions the walkthrou
 
 - [`../heti`](https://github.com/bakobo/heti) — the substrate: key state, signed-request verification, registries, issuance, IPEX. merti consumes it and is not part of it. Not a dependency yet; see `this.i` `@t53nhw`.
 - [`../schema`](https://github.com/bakobo/schema) — where the credential schemas and their governance frameworks live, including `proof-of-control`, whose ceremony this repo implements first.
+- [`../fiki`](https://github.com/bakobo/fiki) — RFC 9421 request signing with a bare Ed25519 key as the identifier, no KERI dependencies. merti signs imbu's control plane with it (`this.i` `@6vwwglyb`).
 - [`../dev`](https://github.com/bakobo/dev) — the engineering standards and the review panel, including the `first-timer` lens this repo's rhythm depends on.

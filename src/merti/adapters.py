@@ -225,6 +225,20 @@ class HetiIssuer:
         )
         return Issued(grant=grant, said=_said_of(self.facet, issuance))
 
+    def revoke(self, *, said: str) -> None:  # ~2qdq
+        """End the credential named by ``said``. Publishes, conveys nothing (@ybglap6e).
+
+        heti's ``Revocation`` carries the grown chain and the KEL, and merti drops both for the
+        same reason the imbu arm does: a verifier learns by replaying the TEL, so there is nothing
+        to deliver.
+
+        ~2qdq — heti compares the SAID against the registry's single head and raises its own
+        ``NOT_ISSUED`` for anything else, so a registry that has issued twice can revoke only the
+        second credential. heti's refusal travels out untranslated, which is this module's standing
+        boundary: heti owns its own failures and merti does not re-mint them.
+        """
+        _run(self.registry.revoke(said=said))
+
 
 def _said_of(facet, issuance) -> str:  # ~3ugk
     """The SAID of the credential just issued, asked of heti rather than read out of its bytes.

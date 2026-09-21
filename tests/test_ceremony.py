@@ -317,6 +317,22 @@ def test_a_ceremony_that_has_not_issued_names_no_credential(parts, merti):
     assert merti.credential(token=token) is None
 
 
+def test_the_fake_issuer_answers_the_whole_port_including_revocation(parts, merti):
+    """The prototype runs on the fakes, so a verb missing here is a verb the prototype cannot show.
+
+    The fake ends nothing — there is no TEL to append to — but it records, because a no-op that
+    forgets would make the verb unobservable to whatever drives it.
+    """
+    from merti.ports import Issuer
+
+    _, mailer, issuer, _, _ = parts
+    assert isinstance(issuer, Issuer)
+    token = walk_to_terms(merti, mailer)
+    issued = merti.issue(token=token)
+    assert issuer.revoke(said=issued.said) is None
+    assert issuer.revoked == [issued.said]
+
+
 # -- the predicates, at their edges -----------------------------------------------------------
 
 @pytest.mark.parametrize("value,expected", [

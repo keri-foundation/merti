@@ -61,6 +61,25 @@ ISSUER_REFUSED = ErrorCode(
          "submitted, so repeating the ceremony is unlikely to change it.",
 )
 
+REVOCATION_UNREACHABLE = ErrorCode(
+    "e.env.revocation.unreachable.r",
+    "I could not reach the service that revokes credentials.",
+    detail="The issuing service at {where} did not answer.",
+    args=("where",),
+    hint="Nothing was revoked, so the credential still stands. Try again once the service is "
+         "reachable.",
+)
+
+REVOCATION_REFUSED = ErrorCode(
+    "e.state.conflict.revocation.f",
+    "The service that revokes credentials refused to.",
+    detail="The issuing service answered {status} with {code}: {because}.",
+    args=("status", "code", "because"),
+    hint="Nothing was revoked and the credential still stands. Two reasons are common and neither "
+         "is a transient fault: this merti's controller grant may hold no destroy point, or the "
+         "credential named may not be the one its registry most recently issued.",
+)
+
 MAIL_UNDELIVERABLE = ErrorCode(
     "e.env.mail.undeliverable.r",
     "I could not send the code just now.",

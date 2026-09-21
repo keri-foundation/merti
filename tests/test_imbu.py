@@ -21,7 +21,7 @@ from bakobo.errors import BakoboError
 from fiki import DEFAULT_COVERED, Key, to_aid
 
 from merti import errors
-from merti.imbu import ISSUANCES_PATH, SIGNED_FIELDS, ImbuIssuer
+from merti.imbu import ISSUANCES_PATH, REVOCATIONS_PATH, SIGNED_FIELDS, ImbuIssuer
 from merti.ports import Issuer
 
 WHEN = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
@@ -256,6 +256,68 @@ def test_a_success_whose_body_is_not_json_is_a_refusal_too():
     with pytest.raises(BakoboError) as caught:
         made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
     assert caught.value.code == errors.ISSUER_REFUSED.code
+
+
+# -- revocation (`this.i` @ybglap6e) -----------------------------------------------------------
+
+def _revoking(request):
+    return httpx.Response(200, json={"said": SAID, "chain": "AAA=", "kel": "AAA="})
+
+
+def test_revoking_posts_the_said_to_imbus_revocations_route():
+    made, seen = _issuer(_revoking)
+    made.revoke(said=SAID)
+    assert seen["request"].method == "POST"
+    assert seen["request"].url.path == REVOCATIONS_PATH
+    assert json.loads(seen["request"].content) == {"said": SAID}
+
+
+def test_a_revocation_is_signed_the_same_way_an_issuance_is():
+    """One dialect for the whole control plane, not one per verb."""
+    made, seen = _issuer(_revoking)
+    made.revoke(said=SAID)
+    covered = _covered(seen["request"])
+    for required in ("@method", "@authority", "@path", "@query", "content-digest"):
+        assert required in covered, required
+    assert "signify-resource" not in {name.lower() for name in seen["request"].headers}
+
+
+def test_revoking_hands_nothing_back_because_it_conveys_nothing():
+    """imbu answers with the chain and the KEL. merti reads neither, and says so by returning None.
+
+    A verifier learns that a credential is revoked by replaying the TEL. There is nobody for merti
+    to deliver bytes to, and returning them would invite a caller to believe a message went out.
+    """
+    made, _ = _issuer(_revoking)
+    assert made.revoke(said=SAID) is None
+
+
+def test_an_unreachable_imbu_says_the_credential_still_stands():
+    """A different code from issuance's, because it is a different fact for the reader."""
+    def refuse(request):
+        raise httpx.ConnectError("nothing listening")
+
+    made, _ = _issuer(refuse)
+    with pytest.raises(BakoboError) as caught:
+        made.revoke(said=SAID)
+    assert caught.value.code == errors.REVOCATION_UNREACHABLE.code
+
+
+@pytest.mark.parametrize("status,body,why", [
+    (403, {"code": "e.perm.denied.act.f", "detail": "holds no destroy point"},
+     "~4hgf: the ordinary deployment grant has no destroy point, so this is the common refusal"),
+    (409, {"code": "e.state.missing.issuance.f", "detail": "the registry head is another said"},
+     "~2qdq: heti revokes only what the registry's head commits to"),
+    (502, {"title": "upstream is unhappy"}, "anything else imbu can answer"),
+])
+def test_a_refused_revocation_carries_imbus_reason_and_is_not_an_issuance_refusal(status, body, why):
+    """The two codes are distinct so a reader is never left guessing which verb failed."""
+    made, _ = _issuer(lambda request: httpx.Response(status, json=body))
+    with pytest.raises(BakoboError) as caught:
+        made.revoke(said=SAID)
+    assert caught.value.code == errors.REVOCATION_REFUSED.code, why
+    assert caught.value.code != errors.ISSUER_REFUSED.code
+    assert (body.get("code") or body.get("title")) in str(caught.value)
 
 
 def test_the_two_issuers_assert_the_same_thing():

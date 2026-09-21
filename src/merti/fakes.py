@@ -74,6 +74,7 @@ class FakeIssuer:
     """
 
     issued: list[tuple[str, str, datetime]] = field(default_factory=list)
+    revoked: list[str] = field(default_factory=list)
 
     def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
         self.issued.append((aid, address, expires))
@@ -81,6 +82,14 @@ class FakeIssuer:
             grant=(f"-FAKE-GRANT-{aid}-{address}-{expires.isoformat()}").encode(),
             said=_fake_said(f"{aid}|{address}|{expires.isoformat()}"),
         )
+
+    def revoke(self, *, said: str) -> None:
+        """Records the name and ends nothing. There is no TEL here to append an event to.
+
+        Deliberately not a no-op that forgets: the fake is what the prototype server runs on, and a
+        caller has to be able to see that the verb was reached.
+        """
+        self.revoked.append(said)
 
 
 def _fake_said(of: str) -> str:

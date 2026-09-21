@@ -79,3 +79,12 @@ class Issuer(Protocol):
 
     def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
         """Mint a credential bound to ``aid``, and return the grant conveying it with its name."""
+
+    def revoke(self, *, said: str) -> None:
+        """End the credential named by ``said``, or raise.
+
+        Returns nothing, and that is the honest signature rather than an omission (@ybglap6e).
+        Revocation publishes and does not convey: it is complete when its TEL event settles, and
+        every verifier learns by replaying the TEL rather than by being told, so there is no
+        message to send and no bytes for a caller to carry.
+        """

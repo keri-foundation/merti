@@ -54,6 +54,13 @@ ISSUANCES_PATH = "/v1/imbu/issuances"
 """imbu's control-plane route for minting and conveying. Its fixed-segment shape is imbu's URL
 standard, so merti states the path rather than composing one."""
 
+REVOCATIONS_PATH = "/v1/imbu/revocations"  # ~2qdq
+"""imbu's control-plane route for ending a credential (``this.i`` @ybglap6e).
+
+Reachable only from ``merti revoke``, never from merti's own HTTP surface, which is public and
+unauthenticated. imbu answers ``{"said", "chain", "kel"}`` and merti reads none of it: a revocation
+publishes rather than conveys, so there is nobody for merti to hand the bytes to."""
+
 SIGNED_FIELDS = ("@method", "@authority", "@path", "@query", "content-digest")
 """What every request covers.
 
@@ -100,9 +107,40 @@ class ImbuIssuer:
             "message": self.message,
         }, separators=(",", ":")).encode()
 
+        where = f"{self.base_url.rstrip('/')}{ISSUANCES_PATH}"
+        answer = self._signed_post(where, body, unreachable=errors.ISSUER_UNREACHABLE,
+                                   refused=errors.ISSUER_REFUSED)
+        grant, said = _granted(answer)
+        return Issued(grant=base64.b64decode(grant), said=said)
+
+    def revoke(self, *, said: str) -> None:  # ~2qdq
+        """End the credential named by ``said``. Publishes, conveys nothing (@ybglap6e).
+
+        imbu's answer carries the grown chain and the issuer's KEL, and merti reads neither. A
+        verifier learns that this credential is revoked by replaying the TEL, so there is nothing
+        to deliver and nobody merti could deliver it to — merti's only channel to the holder is the
+        email address the credential is about, which may be the thing they lost.
+
+        ~2qdq — heti compares the SAID against the registry's single head, so a registry that has
+        issued twice refuses to revoke the first as though it were never issued. That refusal
+        travels out as imbu wrote it rather than being worked around here: a revocation that
+        silently ended the wrong credential would be worse than one that refuses.
+        """
+        body = json.dumps({"said": said}, separators=(",", ":")).encode()
+        where = f"{self.base_url.rstrip('/')}{REVOCATIONS_PATH}"
+        self._signed_post(where, body, unreachable=errors.REVOCATION_UNREACHABLE,
+                          refused=errors.REVOCATION_REFUSED)
+
+    def _signed_post(self, where: str, body: bytes, *, unreachable, refused):
+        """Sign and send, or raise the code this caller says fits what went wrong.
+
+        The two codes are passed in rather than chosen here because a failure means different
+        things on the two verbs — "nothing was issued" and "nothing was revoked, the credential
+        still stands" are different facts to the person reading them, and one code covering both
+        would make the reader guess which had happened.
+        """
         # The WHOLE url, not the path: ``@authority`` and ``@query`` are derived components, so
         # fiki reads them off the URL merti is about to address rather than being told them.
-        where = f"{self.base_url.rstrip('/')}{ISSUANCES_PATH}"
         headers = {"content-type": "application/json"}
         # fiki computes the Content-Digest over the body it is handed and returns it among the
         # headers, which is why merti does not compute one: the guarantee fiki sells is that the
@@ -110,18 +148,13 @@ class ImbuIssuer:
         # second opinion about the same bytes.
         headers.update(sign_request(key=self.key, method="POST", url=where,
                                     headers=headers, body=body, covered=SIGNED_FIELDS))
-        answer = self._post(where, body, headers)
-        grant, said = _granted(answer)
-        return Issued(grant=base64.b64decode(grant), said=said)
-
-    def _post(self, where: str, body: bytes, headers: dict):
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 answer = client.post(where, content=body, headers=headers)
-        except httpx.HTTPError as unreachable:
-            raise errors.ISSUER_UNREACHABLE(where=where) from unreachable
+        except httpx.HTTPError as unanswered:
+            raise unreachable(where=where) from unanswered
         if answer.status_code >= 400:
-            raise _refusal(answer)
+            raise _refusal(answer, refused)
         return answer
 
 
@@ -146,7 +179,7 @@ def _granted(answer) -> tuple[str, str]:
     return found, named
 
 
-def _refusal(answer):
+def _refusal(answer, code):
     """imbu's problem+json, carried through rather than flattened.
 
     imbu answers RFC 9457 with its own coded errors, and that code is the only part worth keeping —
@@ -156,9 +189,8 @@ def _refusal(answer):
     """
     try:
         document = answer.json()
-        code = document.get("code") or document.get("type") or "-"
+        reason = document.get("code") or document.get("type") or "-"
         because = document.get("detail") or document.get("title") or "no reason given"
     except Exception:
-        code, because = "-", "the refusal was not a problem document"
-    return errors.ISSUER_REFUSED(status=str(answer.status_code), code=str(code),
-                                 because=str(because))
+        reason, because = "-", "the refusal was not a problem document"
+    return code(status=str(answer.status_code), code=str(reason), because=str(because))

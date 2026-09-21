@@ -5,15 +5,39 @@
   "supersedes": {
     "revision": 1,
     "stated": "2026-09-12",
-    "what_changed": "Two things. (1) merti moved from heti's KERI dialect of RFC 9421 to plain RFC 9421 as bakobo/fiki produces it, so the whole `signing` block is restated. Revision 1's `why_not_plain_rfc9421` asserted that imbu refuses a valid plain RFC 9421 signature; that was true when written and imbu's this.i @53rtolqu made it false, which is what prompted this revision (imbu tick 6mm4). (2) Each issuance case's `body_requires` gained `said`, because merti now depends on the credential's name coming back rather than merely tolerating it. imbu already answers with one and asserted that `body_requires` is a floor and not a ceiling, so nothing imbu does has to change for this half — what changes is that merti's dependence on it is now stated rather than implied. `route` and `refusal_envelope` are untouched.",
+    "what_changed": "Three things. (1) merti moved from heti's KERI dialect of RFC 9421 to plain RFC 9421 as bakobo/fiki produces it, so the whole `signing` block is restated. Revision 1's `why_not_plain_rfc9421` asserted that imbu refuses a valid plain RFC 9421 signature; that was true when written and imbu's this.i @53rtolqu made it false, which is what prompted this revision (imbu tick 6mm4). (2) Each issuance case's `body_requires` gained `said`, because merti now depends on the credential's name coming back rather than merely tolerating it. imbu already answers with one and asserted that `body_requires` is a floor and not a ceiling, so nothing imbu does has to change for this half. (3) /v1/imbu/revocations moved out of `not_used` and into `routes`, because merti now calls it. `refusal_envelope` is untouched, and it covers the new route as it covers the old one.",
     "how_to_read_a_revision": "A revision moves the sha256 that imbu's vendored copy pins, so imbu must land a matching commit. Neither side revises this file alone (dev/standards/contracts.md)."
   },
   "consumer": "bakobo/merti",
   "provider": "bakobo/imbu",
   "why": "merti's Issuer port can be served by imbu's control plane instead of by a lockbox merti holds (merti this.i @qnhbnf). This file is what merti depends on. merti replays it against its own client to prove it sends this; imbu vendors it and replays it against its real app to prove it accepts this. Neither side may edit it alone.",
-  "route": {
-    "method": "POST",
-    "path": "/v1/imbu/issuances"
+  "routes": {
+    "issuances": {
+      "method": "POST",
+      "path": "/v1/imbu/issuances",
+      "why": "Minting and conveying, fused. merti never issues without granting: an issuance nobody can receive is not an outcome worth having (merti ports.py)."
+    },
+    "revocations": {
+      "method": "POST",
+      "path": "/v1/imbu/revocations",
+      "why": "Ending a credential merti caused to be issued (merti this.i @ybglap6e). Reachable from `merti revoke` on the command line and from nothing on merti's HTTP surface, which is public and unauthenticated \u2014 a revocation door there would be an unauthenticated destroy verb.",
+      "request": {
+        "body": {
+          "said": "ECredentialTheCeremonyJustMinted0000000000"
+        },
+        "body_note": "The SAID merti captured at issuance, and the only thing this route takes. imbu refuses a said that is whitespace before it reaches heti."
+      },
+      "response": {
+        "status": 200,
+        "body_requires": [],
+        "body_note": "imbu answers {said, chain, kel}, with chain and kel base64. merti reads NONE of it, which is why body_requires is empty rather than listing fields merti does not use \u2014 a contract states what the consumer depends on, and merti depends only on the status.",
+        "publishes_and_does_not_convey": "A revocation is complete when its TEL event settles, and every verifier learns by replaying the TEL rather than by being told. imbu sends the holder nothing and merti sends the holder nothing. merti's only channel to a holder is the email address the credential is ABOUT, which may be exactly what they lost."
+      },
+      "limits_merti_accepts": [
+        "The grant is scoped by verb and not by object (imbu tick 4hgf): a controller holding `destroy commitment` can end any credential that imbu instance ever issued, not only the ones merti caused. merti's answer is configuration \u2014 the documented controller grant has no destroy point, so the ordinary deployment can issue and cannot revoke.",
+        "heti compares the said against the registry's single head (imbu tick 5zht, merti tick 2qdq), so a registry that has issued twice refuses to revoke the first as though it were never issued. merti does NOT work around this: no reordering, no retry, no revoking the newest instead. The refusal travels out as imbu wrote it."
+      ]
+    }
   },
   "signing": {
     "dialect": "plain RFC 9421, as bakobo/fiki produces it",
@@ -102,6 +126,6 @@
       "/v1/imbu/verifications",
       "/v1/imbu/confirmations"
     ],
-    "reason": "resolve_other goes through heti's Lockbox.add_other, which writes an address-book entry heti has no verb to remove \u2014 imbu's own tick 73xp. merti resolves by replaying an OOBI's bytes through heti's pure path and keeps no contact. Resolution needs no keys, which is the only thing imbu is wanted for here."
+    "reason": "resolve_other goes through heti's Lockbox.add_other, which writes an address-book entry heti has no verb to remove \u2014 imbu's own tick 73xp. merti resolves by replaying an OOBI's bytes through heti's pure path and keeps no contact. Resolution needs no keys, which is the only thing imbu is wanted for here. /v1/imbu/revocations was on this list in revision 1 and is not any more; see routes.revocations."
   }
 }

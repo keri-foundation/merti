@@ -19,7 +19,7 @@ import httpx
 import pytest
 from fiki import Key
 
-from merti.imbu import ISSUANCES_PATH, ImbuIssuer
+from merti.imbu import ISSUANCES_PATH, REVOCATIONS_PATH, ImbuIssuer
 
 CONTRACT = json.loads(
     (pathlib.Path(__file__).parent.parent / "contract" / "imbu-issuances.json").read_text()
@@ -47,8 +47,32 @@ def _digest(body: bytes) -> str:
     return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
 
 
-def test_the_contract_names_the_route_merti_actually_posts_to():
-    assert CONTRACT["route"] == {"method": "POST", "path": ISSUANCES_PATH}
+def test_the_contract_names_the_routes_merti_actually_posts_to():
+    issuances = CONTRACT["routes"]["issuances"]
+    revocations = CONTRACT["routes"]["revocations"]
+    assert (issuances["method"], issuances["path"]) == ("POST", ISSUANCES_PATH)
+    assert (revocations["method"], revocations["path"]) == ("POST", REVOCATIONS_PATH)
+
+
+def test_merti_posts_the_body_the_revocation_route_records():
+    """One field, and the contract says imbu takes nothing else."""
+    made, seen = _client(lambda request: httpx.Response(
+        200, json={"said": "ECred", "chain": "AAA=", "kel": "AAA="}))
+    made.revoke(said="ECred")
+    named, = CONTRACT["routes"]["revocations"]["request"]["body"]
+    assert json.loads(seen["request"].content) == {named: "ECred"}
+    assert seen["request"].url.path == REVOCATIONS_PATH
+
+
+def test_merti_depends_on_nothing_in_a_revocations_answer():
+    """`body_requires` is empty, so an answer with an empty body must still be a success.
+
+    Asserted rather than described: it is the difference between merti reading imbu's chain and
+    KEL "just in case" and merti genuinely not depending on them (`this.i` @ybglap6e).
+    """
+    assert CONTRACT["routes"]["revocations"]["response"]["body_requires"] == []
+    made, _ = _client(lambda request: httpx.Response(200, content=b""))
+    assert made.revoke(said="ECred") is None
 
 
 def test_merti_covers_every_component_the_contract_says_it_covers():
@@ -155,3 +179,13 @@ def test_merti_calls_none_of_the_routes_the_contract_records_as_unused():
     source = (pathlib.Path(__file__).parent.parent / "src" / "merti" / "imbu.py").read_text()
     for route in CONTRACT["not_used"]["routes"]:
         assert route not in source, f"imbu.py reaches {route}, which the contract says it does not"
+
+
+def test_the_two_lists_do_not_disagree_with_each_other():
+    """A route cannot be both used and recorded as unused, and revision 2 moved one across.
+
+    Cheap, and it is exactly the mistake a later revision makes: adding a route to `routes` and
+    forgetting to take it out of `not_used`, leaving the file asserting both.
+    """
+    used = {route["path"] for route in CONTRACT["routes"].values()}
+    assert used.isdisjoint(CONTRACT["not_used"]["routes"])

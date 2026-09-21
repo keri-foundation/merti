@@ -13,9 +13,10 @@ import pathlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from bakobo.errors import BakoboError
 from heti.testing import Baseline
 
-from merti import schemas
+from merti import errors, schemas
 from merti.adapters import HetiIssuer, open_issuer
 
 RULES = {"d": "", "disclaimer": "Bakobo verified control of this address and nothing else."}
@@ -131,6 +132,44 @@ def test_the_lockbox_arm_names_what_it_minted_too(issuer, claimant):
     kept = {entry.said for entry in issuer.facet.credentials(role="issued")}
     assert issued.said in kept
     assert issued.said.startswith("E")
+
+
+def test_revoking_ends_the_credential_it_names(issuer, claimant):
+    """Against a real heti registry, so the TEL event is one heti actually anchored."""
+    issued = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    assert issuer.revoke(said=issued.said) is None
+
+
+def test_revoking_the_same_credential_twice_is_hetis_refusal_untranslated(issuer, claimant):
+    """merti does not re-mint heti's failures — the boundary errors.py states.
+
+    A second revocation gains the chain nothing, and heti says so in its own code rather than
+    merti deciding what a repeat means.
+    """
+    issued = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    issuer.revoke(said=issued.said)
+    with pytest.raises(BakoboError) as caught:
+        issuer.revoke(said=issued.said)
+    assert caught.value.code.startswith("e.")
+    assert not caught.value.code.startswith(errors.REVOCATION_REFUSED.code)
+
+
+def test_only_the_registrys_most_recent_credential_can_be_revoked(issuer, claimant):
+    """~2qdq, asserted rather than described, so the day heti fixes it this test says so.
+
+    heti compares the SAID against the registry's single head, so a registry that has issued twice
+    refuses the first as though it were never issued. merti does NOT work around this: no
+    reordering, no retry, no revoking the newest instead. When heti lands per-credential
+    revocation this test will fail, and that failure is the signal to delete it and the tick.
+    """
+    first = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                         expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    issuer.issue(aid=claimant.aid, address="bob@example.com",
+                 expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    with pytest.raises(BakoboError):
+        issuer.revoke(said=first.said)
 
 
 def test_two_issuances_from_one_facet_are_named_apart(issuer, claimant):
