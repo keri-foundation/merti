@@ -324,6 +324,56 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             family. @g3lxeo's "distinct issuer facet per credential family" therefore arrives as
             deployment configuration rather than as merti juggling schemas — which is a better place
             for it than anywhere merti could have put it.
+          children:
+
+            merti signs imbu in plain RFC 9421, not in heti's KERI dialect = decision:
+              id: 6vwwglyb
+              why: >
+                The ImbuIssuer authenticates with `fiki.sign_request` directly, and merti's
+                control-plane requests no longer pass through `heti.ephemeral` at all. imbu's
+                @53rtolqu made its control plane answer TWO RFC 9421 dialects, discriminated on the
+                wire rather than by a fallback cascade: a request carrying `Signify-Resource` is
+                verified as heti's KERI flavour, and a request without one is offered to fiki, which
+                finds the signer's key inline in `keyid`. Both arms enforce everything @9gzkpj9v
+                requires; each enforces its own floor, because the intersection of the two covered
+                sets is `@method` alone.
+                THE PLAIN ARM IS STRONGER, and that is the reason rather than the weight. fiki's
+                DEFAULT_COVERED is `@method`, `@authority`, `@path`, `@query`, plus a Content-Digest
+                that fiki computes and covers whenever it is handed a body. heti's KERI dialect
+                covers `Signify-Resource`, `@method`, `@path` and `Signify-Timestamp` — no
+                `@authority` and, the one that matters, no `@query`. keripy's `ending.siginput`
+                structurally cannot cover a query string, so on the KERI arm a signed `GET …?limit=1`
+                and the same request rewritten to `?limit=1000000` carry the same valid signature.
+                merti's issuance is a POST with no query today, so this is not a live hole in merti;
+                it is a whole class of hole merti stops being exposed to as the control plane grows
+                verbs, and buying that costs nothing here.
+                Rejected: staying on the KERI arm because it works. It does work, and imbu's tick
+                6kv5 intends to pin one dialect per controller and refuse the other from that AID —
+                so which arm merti speaks stops being reversible at low cost once that lands, and
+                choosing the weaker one now would be choosing it for good.
+                Rejected: signing both ways, or choosing at runtime. imbu states plainly that the
+                dialect is a DEPLOYMENT property and not a fallback chain, for the reason that a
+                cascade makes every refusal provisional and lets one unaccepted caller buy every
+                arm's verification work. merti has no business reintroducing on the client side the
+                thing the server deliberately refused.
+                WHAT THIS DOES NOT BUY, stated because the obvious motive is the wrong one. It does
+                not remove heti, or keripy behind it, from merti. `adapters.py` resolves an OOBI and
+                verifies the claimant's two ceremony signatures through `heti.anchored.consume`,
+                which is KERI work that nothing plain can do, and @qnhbnf settled that the identifier
+                port stays local whichever issuer arm wins. merti's dependency closure is unchanged.
+                What changes is that the SIGNING path holds no KERI, so the arm that made merti hold
+                nothing able to sign a credential now also holds nothing able to parse CESR — and a
+                deployment that someday wires an identifier port with no heti in it would find the
+                issuer already clear.
+                Accepted tradeoff: one more direct dependency, since fiki is now named in
+                pyproject.toml rather than arriving behind heti. It is public, has two dependencies
+                of its own, and forbids keripy by a test, so the cost is a line in a manifest.
+                Accepted tradeoff, and the operational one to watch: the plain arm covers
+                `@authority`, which the KERI arm did not, so merti's signature now binds the host and
+                port it addressed imbu by. A deployment that puts anything between merti and imbu
+                that rewrites Host will fail authentication rather than degrade, which is the right
+                direction to fail and is still a way to be surprised. imbu refuses X-Forwarded-For
+                (@5xvju0cf), so there is no header that would paper over it.
 
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
