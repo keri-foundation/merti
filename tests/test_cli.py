@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 
 import pytest
+from bakobo.errors import BakoboError
 from falcon import testing
 
 from merti import errors
@@ -102,6 +103,40 @@ def test_revoke_demands_all_three_of_what_it_needs(missing):
             argv += [flag, value]
     with pytest.raises(SystemExit):
         parser().parse_args(argv)
+
+
+@pytest.mark.parametrize("broken,why", [
+    ("missing", "the path names nothing at all"),
+    ("not base64url at all !!!", "the text is not base64url"),
+    ("aGVsbG8", "the bytes decode but are not a 32-byte Ed25519 seed"),
+    ("", "the file is empty"),
+])
+def test_an_unusable_key_file_is_a_coded_error_rather_than_a_traceback(tmp_path, broken, why):
+    """Copilot, PR #5. Each of these raised a different library's exception past _revoke's catch.
+
+    OSError, binascii.Error and cryptography's ValueError are one obstacle to the operator standing
+    there — "that file is not a key" — so they get one code, and the library's own words travel
+    inside it rather than being thrown away.
+    """
+    if broken == "missing":
+        where = str(tmp_path / "nothing-here")
+    else:
+        seed = tmp_path / "seed"
+        seed.write_text(broken)
+        where = str(seed)
+
+    with pytest.raises(BakoboError) as caught:
+        issuer_for(base_url="http://x", key_file=where)
+    assert caught.value.code == errors.KEY_UNUSABLE.code, why
+    assert where in str(caught.value)
+
+
+def test_a_revoke_with_an_unusable_key_file_exits_nonzero_and_says_why(capsys, tmp_path):
+    """End to end through main(), with the REAL issuer_for — the traceback path Copilot found."""
+    assert main(["revoke", "--said", "ECred", "--imbu", "http://x",
+                 "--key", str(tmp_path / "nothing-here")]) == 1
+    printed = capsys.readouterr().out
+    assert errors.KEY_UNUSABLE.code in printed or "not a key I can sign with" in printed
 
 
 def test_the_seed_is_read_from_a_file_rather_than_argv(tmp_path):

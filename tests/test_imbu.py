@@ -21,7 +21,9 @@ from bakobo.errors import BakoboError
 from fiki import DEFAULT_COVERED, Key, to_aid
 
 from merti import errors
-from merti.imbu import ISSUANCES_PATH, REVOCATIONS_PATH, SIGNED_FIELDS, ImbuIssuer
+from merti.imbu import (
+    ISSUANCES_PATH, RETRYABLE_STATUSES, REVOCATIONS_PATH, SIGNED_FIELDS, ImbuIssuer,
+)
 from merti.ports import Issuer
 
 WHEN = datetime(2026, 9, 11, 12, 0, tzinfo=timezone.utc)
@@ -205,25 +207,40 @@ def test_an_unreachable_imbu_is_reported_as_such_and_names_nothing_issued():
     assert caught.value.code == errors.ISSUER_UNREACHABLE.code
 
 
-@pytest.mark.parametrize("status,body", [
-    (401, {"code": "e.id.unauthorized.controller.f", "detail": "not a controller here"}),
-    (403, {"code": "e.perm.denied.act.f", "detail": "holds no issuing act"}),
-    (409, {"code": "e.feature.issuance.f", "detail": "never stood up to issue"}),
-    (500, {"title": "something broke"}),
+@pytest.mark.parametrize("status,body,expected", [
+    (401, {"code": "e.id.unauthorized.controller.f", "detail": "not a controller here"},
+     errors.ISSUER_REFUSED),
+    (403, {"code": "e.perm.denied.act.f", "detail": "holds no issuing act"},
+     errors.ISSUER_REFUSED),
+    (409, {"code": "e.feature.issuance.f", "detail": "never stood up to issue"},
+     errors.ISSUER_REFUSED),
+    (500, {"title": "something broke"}, errors.ISSUER_UNAVAILABLE),
 ])
-def test_imbus_refusal_is_carried_through_with_its_own_code(status, body):
-    """merti cannot restate imbu's reason and should not guess at it."""
+def test_imbus_refusal_is_carried_through_with_its_own_code(status, body, expected):
+    """merti cannot restate imbu's reason and should not guess at it.
+
+    Which merti code wraps it is merti's own judgement about retryability, and imbu's reason
+    travels unchanged inside either one.
+    """
     made, _ = _issuer(lambda request: httpx.Response(status, json=body))
     with pytest.raises(BakoboError) as caught:
         made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
-    assert caught.value.code == errors.ISSUER_REFUSED.code
+    assert caught.value.code == expected.code
     rendered = str(caught.value)
     assert str(status) in rendered
     assert (body.get("code") or body.get("title")) in rendered
 
 
 def test_a_refusal_that_is_not_a_problem_document_is_still_a_refusal():
+    """A 502 whose body is HTML: unreadable AND retryable, and both have to survive."""
     made, _ = _issuer(lambda request: httpx.Response(502, content=b"<html>bad gateway</html>"))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_UNAVAILABLE.code
+
+
+def test_a_permanent_refusal_that_is_not_a_problem_document_is_still_a_refusal():
+    made, _ = _issuer(lambda request: httpx.Response(400, content=b"<html>nope</html>"))
     with pytest.raises(BakoboError) as caught:
         made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
     assert caught.value.code == errors.ISSUER_REFUSED.code
@@ -235,6 +252,97 @@ def test_a_success_carrying_no_grant_is_a_refusal_rather_than_an_empty_ceremony(
     with pytest.raises(BakoboError) as caught:
         made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
     assert caught.value.code == errors.ISSUER_REFUSED.code
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_a_redirect_is_not_a_successful_issuance(status):
+    """httpx does not follow redirects, so anything below 400 was never an accepted outcome."""
+    made, _ = _issuer(lambda request: httpx.Response(status, headers={"location": "/elsewhere"}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code
+
+
+@pytest.mark.parametrize("status", sorted(RETRYABLE_STATUSES) + [500, 502, 503, 504, 520, 599])
+def test_a_status_that_is_the_far_sides_trouble_stays_retryable(status):
+    """The trailing token on a code is a promise about whether retrying helps (Copilot, PR #5).
+
+    A 502 answered under a `.f` code tells the reader the opposite of the truth, and costs them a
+    retry that would have worked.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(status, json={"code": "e.self.busy.r"}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_UNAVAILABLE.code
+    assert caught.value.code.endswith(".r")
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 422, 501, 505])
+def test_a_status_that_judges_the_request_stays_permanent(status):
+    """501 and 505 are settled facts about what imbu implements, not bad moments.
+
+    An unknown 5xx goes the other way — a fronting proxy's 520 or 599 is retryable — because a
+    wasted retry costs one request and an abandoned revocation that would have worked costs a
+    credential nobody ends (glm, fix review on PR #5).
+    """
+    made, _ = _issuer(lambda request: httpx.Response(status, json={"code": "e.perm.denied.act.f"}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code
+    assert caught.value.code.endswith(".f")
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", 42, []])
+@pytest.mark.parametrize("field", ["grant", "said"])
+def test_a_field_that_is_present_but_not_a_usable_string_is_a_refusal(field, value):
+    """Present is not usable (Copilot, PR #5).
+
+    An Issued carrying an empty said satisfies the invariant's letter and breaks what it is for:
+    revoke would go on to post a non-name.
+    """
+    full = {"grant": base64.b64encode(GRANT).decode(), "said": SAID}
+    made, _ = _issuer(lambda request: httpx.Response(200, json={**full, field: value}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code
+
+
+@pytest.mark.parametrize("grant,why", [
+    ("a", "1 mod 4 characters — binascii.Error, which is not a BakoboError"),
+    ("pending", "incorrect padding, the shape a status string would arrive in"),
+    ("!!!", "b64decode DISCARDS non-alphabet characters, so this decoded to b'' "),
+    ("--", "same, and it looks enough like base64url to be plausible"),
+    ("====", "padding alone"),
+])
+def test_a_grant_that_is_not_really_base64_is_a_refusal_rather_than_a_traceback(grant, why):
+    """glm, fix review on PR #5 — the hole in the first fix for Copilot's finding.
+
+    The string check passed and then the decode ran one frame up, unguarded. Two escapes: an
+    undecodable grant raised binascii.Error past every coded boundary, and because b64decode
+    discards characters outside the alphabet unless told not to, `!!!` decoded quietly to b'' —
+    the exact empty grant the check was added to refuse.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(200, json={"grant": grant, "said": SAID}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code, why
+
+
+def test_no_reply_can_produce_a_grant_of_zero_bytes():
+    """The property that let the explicit empty-bytes guard go, asserted rather than assumed.
+
+    Under `validate=True` base64 has no spelling for "successfully nothing" — bare padding and
+    out-of-alphabet characters both refuse — so every reply either raises or carries real bytes.
+    Written as a property over the shapes that could plausibly arrive, because the alternative was
+    an unreachable branch the coverage gate would have had to be argued around.
+    """
+    for grant in ("", "   ", "=", "====", "!!!", "--", "AA=="):
+        made, _ = _issuer(
+            lambda request, g=grant: httpx.Response(200, json={"grant": g, "said": SAID}))
+        try:
+            assert made.issue(aid="E", address="a@b.c", expires=EXPIRES).grant
+        except BakoboError as refused:
+            assert refused.code == errors.ISSUER_REFUSED.code
 
 
 def test_a_success_carrying_a_grant_but_no_name_is_a_refusal_too():
@@ -308,7 +416,7 @@ def test_an_unreachable_imbu_says_the_credential_still_stands():
      "~4hgf: the ordinary deployment grant has no destroy point, so this is the common refusal"),
     (409, {"code": "e.state.missing.issuance.f", "detail": "the registry head is another said"},
      "~2qdq: heti revokes only what the registry's head commits to"),
-    (502, {"title": "upstream is unhappy"}, "anything else imbu can answer"),
+    (404, {"title": "no such route"}, "anything else imbu can answer permanently"),
 ])
 def test_a_refused_revocation_carries_imbus_reason_and_is_not_an_issuance_refusal(status, body, why):
     """The two codes are distinct so a reader is never left guessing which verb failed."""
@@ -318,6 +426,30 @@ def test_a_refused_revocation_carries_imbus_reason_and_is_not_an_issuance_refusa
     assert caught.value.code == errors.REVOCATION_REFUSED.code, why
     assert caught.value.code != errors.ISSUER_REFUSED.code
     assert (body.get("code") or body.get("title")) in str(caught.value)
+
+
+@pytest.mark.parametrize("status", [301, 307])
+def test_a_redirect_is_not_a_successful_revocation(status):
+    """The fail-open this closes (Copilot, PR #5), and the one that mattered.
+
+    Issuance already refused a 3xx by accident, because it then found no grant in the body.
+    Revocation reads nothing, so a redirect reached the CLI as success and printed `revoked` over
+    a request the revocation endpoint never accepted.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(status, headers={"location": "/elsewhere"}))
+    with pytest.raises(BakoboError) as caught:
+        made.revoke(said=SAID)
+    assert caught.value.code == errors.REVOCATION_REFUSED.code
+
+
+def test_a_revocation_the_far_side_fumbled_stays_retryable():
+    made, _ = _issuer(lambda request: httpx.Response(503, json={"code": "e.self.busy.r"}))
+    with pytest.raises(BakoboError) as caught:
+        made.revoke(said=SAID)
+    assert caught.value.code == errors.REVOCATION_UNAVAILABLE.code
+    assert caught.value.code.endswith(".r")
+    # Still not issuance's code: which verb failed has to stay legible.
+    assert caught.value.code != errors.ISSUER_UNAVAILABLE.code
 
 
 def test_the_two_issuers_assert_the_same_thing():

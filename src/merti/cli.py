@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import pathlib
 
 import waitress
 from bakobo.errors import BakoboError
 from fiki import Key
+from fiki.errors import FikiError
 
+from . import errors
 from .ceremony import Merti
 from .demo import run as demo_run
 from .fakes import FakeIdentifiers, FakeIssuer, FakeMailer
@@ -76,10 +79,29 @@ def issuer_for(*, base_url: str, key_file: str) -> ImbuIssuer:
     ``entropy_bits`` is zero because it is only ever read when building a credential's attributes,
     and revoking builds none. Passing a made-up number that happens never to be used would be worse
     than passing the one that says "not applicable here".
+
+    Every way the file can fail to be a key becomes one coded error (Copilot, PR #5). A missing
+    path raises ``OSError``, a mistyped seed ``binascii.Error``, a file that is not text a
+    ``UnicodeDecodeError``, and a seed of the wrong length fiki's own ``MalformedKey`` — none of
+    them a ``BakoboError``, so an operator typing a path wrong got a traceback naming a library
+    they have never heard of. They are one obstacle to whoever is standing there ("that file is
+    not a key"), so they get one code, and the specific reason travels inside it rather than being
+    thrown away.
+
+    ``FikiError`` is caught by its base class rather than by the concrete ones, which is the same
+    boundary rule ``adapters.py`` states for heti: fiki owns its failures, merti translates them at
+    the door, and which subclass fiki raises for a given malformation is fiki's to change. Catching
+    ``MalformedKey`` alone would be merti depending on a detail it has no business knowing — and it
+    is what the first draft of this fix did, so the suite caught it rather than an operator.
     """
-    seed = pathlib.Path(key_file).read_text().strip()
-    return ImbuIssuer(base_url=base_url, entropy_bits=0,
-                      key=Key.from_seed(base64.urlsafe_b64decode(seed + "=" * (-len(seed) % 4))))
+    try:
+        seed = pathlib.Path(key_file).read_text().strip()
+        raw = base64.urlsafe_b64decode(seed + "=" * (-len(seed) % 4))
+        key = Key.from_seed(raw)
+    except (OSError, ValueError, binascii.Error, TypeError, FikiError) as unusable:
+        raise errors.KEY_UNUSABLE(where=key_file, because=str(unusable) or
+                                  unusable.__class__.__name__) from unusable
+    return ImbuIssuer(base_url=base_url, entropy_bits=0, key=key)
 
 
 def main(argv=None, *, serve=waitress.serve, issuer=issuer_for) -> int:
@@ -109,9 +131,12 @@ def _revoke(options, *, issuer) -> int:
     """End one credential, and say which — or report why nothing was ended.
 
     A ``BakoboError`` is caught rather than allowed to traceback because an operator running a
-    command deserves the sentence the error already carries, and the two reasons that actually
-    happen here are both things they can act on: a controller grant with no destroy point, and a
-    credential that is not its registry's most recent (~2qdq).
+    command deserves the sentence the error already carries, and the reasons that actually happen
+    here are all things they can act on: an unreadable key file, a controller grant with no destroy
+    point, and a credential that is not its registry's most recent (~2qdq).
+
+    Building the issuer is inside the ``try`` deliberately, because reading the key file is the
+    first thing that can fail and was the one failure that used to escape as a traceback.
     """
     try:
         issuer(base_url=options.imbu, key_file=options.key).revoke(said=options.said)

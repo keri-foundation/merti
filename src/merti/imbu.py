@@ -39,6 +39,7 @@ resolves KELs — but nothing on the SIGNING path holds any KERI now.
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -109,9 +110,9 @@ class ImbuIssuer:
 
         where = f"{self.base_url.rstrip('/')}{ISSUANCES_PATH}"
         answer = self._signed_post(where, body, unreachable=errors.ISSUER_UNREACHABLE,
-                                   refused=errors.ISSUER_REFUSED)
-        grant, said = _granted(answer)
-        return Issued(grant=base64.b64decode(grant), said=said)
+                                   refused=errors.ISSUER_REFUSED,
+                                   unavailable=errors.ISSUER_UNAVAILABLE)
+        return _granted(answer)
 
     def revoke(self, *, said: str) -> None:  # ~2qdq
         """End the credential named by ``said``. Publishes, conveys nothing (@ybglap6e).
@@ -129,15 +130,16 @@ class ImbuIssuer:
         body = json.dumps({"said": said}, separators=(",", ":")).encode()
         where = f"{self.base_url.rstrip('/')}{REVOCATIONS_PATH}"
         self._signed_post(where, body, unreachable=errors.REVOCATION_UNREACHABLE,
-                          refused=errors.REVOCATION_REFUSED)
+                          refused=errors.REVOCATION_REFUSED,
+                          unavailable=errors.REVOCATION_UNAVAILABLE)
 
-    def _signed_post(self, where: str, body: bytes, *, unreachable, refused):
+    def _signed_post(self, where: str, body: bytes, *, unreachable, refused, unavailable):
         """Sign and send, or raise the code this caller says fits what went wrong.
 
-        The two codes are passed in rather than chosen here because a failure means different
-        things on the two verbs — "nothing was issued" and "nothing was revoked, the credential
-        still stands" are different facts to the person reading them, and one code covering both
-        would make the reader guess which had happened.
+        The codes are passed in rather than chosen here because a failure means different things on
+        the two verbs — "nothing was issued" and "nothing was revoked, the credential still stands"
+        are different facts to the person reading them, and one code covering both would make the
+        reader guess which had happened.
         """
         # The WHOLE url, not the path: ``@authority`` and ``@query`` are derived components, so
         # fiki reads them off the URL merti is about to address rather than being told them.
@@ -153,12 +155,46 @@ class ImbuIssuer:
                 answer = client.post(where, content=body, headers=headers)
         except httpx.HTTPError as unanswered:
             raise unreachable(where=where) from unanswered
-        if answer.status_code >= 400:
-            raise _refusal(answer, refused)
-        return answer
+        # Only a 2xx is success, rather than anything under 400 (Copilot, PR #5). httpx does not
+        # follow redirects by default, so a 301 or 307 from imbu or from a proxy in front of it
+        # arrived here as an outcome nobody had accepted — harmless on issuance, which then found
+        # no grant in the body and refused, and a straight fail-open on revocation, which reads
+        # nothing and would have printed "revoked" over a request that never landed.
+        if 200 <= answer.status_code < 300:
+            return answer
+        raise _refusal(answer, unavailable if _worth_retrying(answer.status_code) else refused)
 
 
-def _granted(answer) -> tuple[str, str]:
+RETRYABLE_STATUSES = frozenset({408, 425, 429})
+"""The 4xx statuses that are about timing rather than about the request (Copilot, PR #5).
+
+The disposition token on an error code is a promise about whether retrying could help
+(``dev/standards/error-codes.md``), so a 429 reported under a ``.f`` code tells the reader the
+opposite of the truth and costs them a retry that would have worked. Every other 4xx is imbu
+judging what merti sent, which repeating will not change.
+"""
+
+PERMANENT_SERVER_STATUSES = frozenset({501, 505})
+"""The 5xx statuses that are settled facts rather than bad moments.
+
+501 and 505 are statements about what the far side implements, so a caller that kept retrying them
+would be wrong for as long as it ran. Everything else in the 5xx range is treated as retryable
+INCLUDING statuses no RFC defines — a fronting proxy emits 520 through 527 and 599, and those are
+the deployment ``refusal_envelope.why_not_below_400`` is already worried about (glm, fix review on
+PR #5). Listing the retryable ones instead would have defaulted an unknown 5xx to permanent, which
+is the expensive direction to be wrong in: a wasted retry costs one request, and an abandoned
+revocation that would have worked costs a credential nobody ends.
+"""
+
+
+def _worth_retrying(status: int) -> bool:
+    """Whether this status says the far side is having trouble rather than judging the request."""
+    if 500 <= status <= 599:
+        return status not in PERMANENT_SERVER_STATUSES
+    return status in RETRYABLE_STATUSES
+
+
+def _granted(answer) -> Issued:
     """The grant and the SAID out of imbu's reply, or a refusal that says the reply was not one.
 
     A 200 carrying neither is imbu's defect rather than the claimant's, and it must not surface as
@@ -168,6 +204,27 @@ def _granted(answer) -> tuple[str, str]:
     handle for revoking it (@ybglap6e), and a reply that omits it leaves merti holding a credential
     it can never name again — which is a worse outcome to discover later than to refuse now, and
     is the shape of failure @g3lxeo asks for. imbu has answered with one since its @qibdz63o.
+
+    **Present is not the same as usable** (Copilot, PR #5). Checking only that the keys exist let
+    ``null``, ``""`` and whitespace through, and an ``Issued`` carrying one of those satisfies the
+    invariant's letter while breaking the thing it is for: ``revoke`` would go on to post a
+    non-name, and imbu would refuse it for a reason that describes neither side accurately. Size
+    and shape before meaning, which is the same order everything else crossing a boundary here
+    takes (``dev/standards/input-handling.md``).
+
+    **And the decode is inside the guard, which is the whole point of having one** (glm, fix review
+    on PR #5). It used to sit one frame up, so the string check passed and then
+    ``base64.b64decode`` did the real work unguarded — leaving two ways out that the paragraph
+    above claimed were closed. A non-blank grant that is not valid base64 (``"a"``, ``"pending"``)
+    raised ``binascii.Error``, which is not a ``BakoboError``, straight past every coded boundary;
+    and ``b64decode`` DISCARDS characters outside the alphabet unless told not to, so ``"!!!"``
+    decoded quietly to ``b""`` and produced exactly the empty grant this function exists to refuse.
+    ``validate=True`` is therefore load-bearing rather than tidy — and it is also what makes a
+    separate empty-bytes check unnecessary. Under it, every non-blank string either refuses or
+    yields at least one byte, because base64 has no spelling for "successfully nothing": bare
+    padding is "Leading padding not allowed" and anything outside the alphabet is "Only base64
+    data is allowed". A ``if not grant`` guard after this decode was written and then removed,
+    having no input that could reach it, which the branch-coverage gate is what surfaced.
     """
     try:
         document = answer.json()
@@ -176,7 +233,18 @@ def _granted(answer) -> tuple[str, str]:
         raise errors.ISSUER_REFUSED(
             status=str(answer.status_code), code="-",
             because="the reply carried no grant and said") from unreadable
-    return found, named
+    for value, what in ((found, "grant"), (named, "said")):
+        if not isinstance(value, str) or not value.strip():
+            raise errors.ISSUER_REFUSED(
+                status=str(answer.status_code), code="-",
+                because=f"the reply's {what} was present but empty")
+    try:
+        grant = base64.b64decode(found, validate=True)
+    except (binascii.Error, ValueError) as undecodable:
+        raise errors.ISSUER_REFUSED(
+            status=str(answer.status_code), code="-",
+            because="the reply's grant was not base64") from undecodable
+    return Issued(grant=grant, said=named)
 
 
 def _refusal(answer, code):

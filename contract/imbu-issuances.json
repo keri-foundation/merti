@@ -111,13 +111,16 @@
   ],
   "refusal_envelope": {
     "why": "merti surfaces imbu's reason rather than restating it, so the shape of a refusal is part of the contract even though which refusal fires is not.",
-    "applies_to": "any response with status >= 400",
+    "applies_to": "any response that is not a 2xx, on either route",
     "media_type": "application/problem+json",
     "body_requires": [
       "code"
     ],
     "body_note": "RFC 9457 problem+json carrying imbu's own coded error. merti reads `code` and `detail` and reports them as the issuing service's reason.",
-    "merti_behaviour": "Any 4xx or 5xx becomes merti's e.state.conflict.issuer.f, carrying imbu's status and code. Nothing is issued, and merti says so."
+    "merti_behaviour": "A refusal becomes one of two merti codes per route, chosen by whether the status says the far side is having trouble or is judging the request. Retryable (.r): 408, 425, 429, and every 5xx except 501 and 505 \u2014 e.env.issuer.unavailable.r on issuance, e.env.revocation.unavailable.r on revocation. Permanent (.f): every other non-2xx \u2014 e.state.conflict.issuer.f and e.state.conflict.revocation.f. Both carry imbu's status and code. The split matters because the trailing token on a merti code is a promise about whether retrying could help, so a 502 reported as .f tells the reader the opposite of the truth (Copilot, PR #5).",
+    "why_not_below_400": "merti treats ONLY a 2xx as success. httpx does not follow redirects, so a 301 or 307 from imbu or from a proxy in front of it is an outcome nobody accepted \u2014 and on revocation, which reads nothing out of the body, anything looser is a fail-open that reports a revocation that never landed.",
+    "why_unknown_5xx_is_retryable": "501 and 505 are settled facts about what imbu implements; every other 5xx is treated as a bad moment, INCLUDING statuses no RFC defines. A proxy in front of imbu emits 520-527 and 599, and defaulting those to permanent is the expensive direction to be wrong in \u2014 a wasted retry costs one request, an abandoned revocation that would have worked costs a credential nobody ends (glm, fix review on PR #5).",
+    "grant_is_decoded_before_it_is_believed": "merti requires the grant to be valid base64 carrying at least one byte, decoded with validate=True. Python's b64decode otherwise DISCARDS characters outside the alphabet, so a grant of '!!!' decoded silently to zero bytes and satisfied a non-empty-string check; and an undecodable one raised binascii.Error past every coded boundary. Both are refusals now."
   },
   "not_used": {
     "why": "Recorded so that a later reader does not assume merti simply has not got round to these.",
