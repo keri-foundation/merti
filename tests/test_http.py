@@ -65,6 +65,7 @@ def test_the_whole_ceremony_over_http(client, mailer):
     issued = client.simulate_post(f"/v1/merti/ceremonies/{AID}/credential", headers=auth(token))
     assert issued.status_code == 201
     assert issued.json["grant"].startswith("-FAKE-GRANT-")
+    assert issued.json["said"].startswith("E")
     assert issued.json["stage"] == "issued"
 
     standing = client.simulate_get(f"/v1/merti/ceremonies/{AID}", headers=auth(token))

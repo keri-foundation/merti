@@ -48,8 +48,11 @@ def _issuer(answer, *, key=None, base_url="http://127.0.0.1:9999"):
     return made, seen
 
 
+SAID = "ECredentialTheCeremonyJustMinted0000000000"
+
+
 def _granting(request):
-    return httpx.Response(200, json={"grant": base64.b64encode(GRANT).decode()})
+    return httpx.Response(200, json={"grant": base64.b64encode(GRANT).decode(), "said": SAID})
 
 
 def _covered(request) -> list[str]:
@@ -64,9 +67,11 @@ def test_the_adapter_satisfies_the_port():
     assert isinstance(made, Issuer)
 
 
-def test_a_grant_comes_back_as_bytes():
+def test_a_grant_comes_back_as_bytes_with_the_credentials_name():
     made, _ = _issuer(_granting)
-    assert made.issue(aid="EClaimant", address="alice@example.com", expires=EXPIRES) == GRANT
+    issued = made.issue(aid="EClaimant", address="alice@example.com", expires=EXPIRES)
+    assert issued.grant == GRANT
+    assert issued.said == SAID
 
 
 def test_merti_posts_to_imbus_issuances_route():
@@ -227,6 +232,20 @@ def test_a_refusal_that_is_not_a_problem_document_is_still_a_refusal():
 def test_a_success_carrying_no_grant_is_a_refusal_rather_than_an_empty_ceremony():
     """imbu's defect, not the claimant's — and it must not look like a completed issuance."""
     made, _ = _issuer(lambda request: httpx.Response(200, json={"nothing": "here"}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code
+
+
+def test_a_success_carrying_a_grant_but_no_name_is_a_refusal_too():
+    """A credential merti can never name again is worse found now than found at revocation time.
+
+    imbu's answer carried no `said` before its @qibdz63o, so this is also what merti does when it
+    is pointed at an imbu too old to name what it minted: refuse, rather than hand over a grant
+    whose credential nothing can revoke.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(
+        200, json={"grant": base64.b64encode(GRANT).decode()}))
     with pytest.raises(BakoboError) as caught:
         made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
     assert caught.value.code == errors.ISSUER_REFUSED.code

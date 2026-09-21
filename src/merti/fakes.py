@@ -12,11 +12,13 @@ here is a security control, and nothing here should ever be reachable from a dep
 
 from __future__ import annotations
 
+import base64
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import errors, oobi as oobis
-from .ports import Resolved
+from .ports import Issued, Resolved
 
 
 def fake_signature(data: bytes) -> str:
@@ -64,10 +66,24 @@ class FakeMailer:
 
 @dataclass
 class FakeIssuer:
-    """Hands back bytes shaped like a grant and signifying nothing."""
+    """Hands back bytes shaped like a grant and signifying nothing, plus a name to match.
+
+    The SAID is fake too, and deliberately looks like one — 44 characters starting with ``E`` — so
+    that a surface rendering it is exercised against the shape it will really carry. It is derived
+    from the recipient rather than random, so the same ceremony names the same credential twice.
+    """
 
     issued: list[tuple[str, str, datetime]] = field(default_factory=list)
 
-    def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
+    def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
         self.issued.append((aid, address, expires))
-        return (f"-FAKE-GRANT-{aid}-{address}-{expires.isoformat()}").encode()
+        return Issued(
+            grant=(f"-FAKE-GRANT-{aid}-{address}-{expires.isoformat()}").encode(),
+            said=_fake_said(f"{aid}|{address}|{expires.isoformat()}"),
+        )
+
+
+def _fake_said(of: str) -> str:
+    """A string the right shape for a SAID, standing in for one. Never a real digest."""
+    raw = hashlib.blake2b(of.encode(), digest_size=32).digest()
+    return "E" + base64.urlsafe_b64encode(raw).decode()[:43]

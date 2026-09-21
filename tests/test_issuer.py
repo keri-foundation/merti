@@ -37,9 +37,9 @@ def issuer(tmp_path):
 
 
 def test_issuing_produces_a_grant_conveying_a_credential(issuer, claimant):
-    grant = issuer.issue(aid=claimant.aid, address="alice@example.com",
-                         expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
-    assert isinstance(grant, bytes) and len(grant) > 0
+    issued = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    assert isinstance(issued.grant, bytes) and len(issued.grant) > 0
 
 
 def test_the_credential_binds_the_address_and_the_claimant(issuer, claimant):
@@ -116,6 +116,33 @@ def test_the_vendored_schema_matches_the_corpus_when_the_corpus_is_present():
 def test_the_adapter_satisfies_the_port(issuer):
     from merti.ports import Issuer
     assert isinstance(issuer, Issuer)
+
+
+def test_the_lockbox_arm_names_what_it_minted_too(issuer, claimant):
+    """~3ugk. heti's Issuance carries no SAID, so this arm recovers it by matching the bytes.
+
+    Worth a test rather than a comment because the recovery is a lookup that CAN come back empty,
+    and the port promising a name on one adapter and not the other is exactly what @qisa6jvt
+    refused. Asserted against heti's own retention rather than a fixture: the SAID here is the one
+    heti read off the credential it kept.
+    """
+    issued = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    kept = {entry.said for entry in issuer.facet.credentials(role="issued")}
+    assert issued.said in kept
+    assert issued.said.startswith("E")
+
+
+def test_two_issuances_from_one_facet_are_named_apart(issuer, claimant):
+    """The scan matches on the acdc bytes, so a facet that has issued twice must not confuse them.
+
+    This is the case ~3ugk's O(n) lookup exists to get right, and the one heti's fix must preserve.
+    """
+    first = issuer.issue(aid=claimant.aid, address="alice@example.com",
+                         expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    second = issuer.issue(aid=claimant.aid, address="bob@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    assert first.said != second.said
 
 
 def _issued(issuer: HetiIssuer, claimant, address: str, expires=None) -> bytes:

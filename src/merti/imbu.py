@@ -48,6 +48,7 @@ import httpx
 from fiki import sign_request
 
 from . import errors, schemas
+from .ports import Issued
 
 ISSUANCES_PATH = "/v1/imbu/issuances"
 """imbu's control-plane route for minting and conveying. Its fixed-segment shape is imbu's URL
@@ -89,7 +90,7 @@ class ImbuIssuer:
     transport: object = None
     """A test seam, the same one ``fetch_oobi`` and ``cli.main`` take."""
 
-    def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
+    def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
         body = json.dumps({
             "recipient": aid,
             "attributes": schemas.proof_of_control_attributes(
@@ -110,7 +111,8 @@ class ImbuIssuer:
         headers.update(sign_request(key=self.key, method="POST", url=where,
                                     headers=headers, body=body, covered=SIGNED_FIELDS))
         answer = self._post(where, body, headers)
-        return base64.b64decode(_granted(answer))
+        grant, said = _granted(answer)
+        return Issued(grant=base64.b64decode(grant), said=said)
 
     def _post(self, where: str, body: bytes, headers: dict):
         try:
@@ -123,18 +125,25 @@ class ImbuIssuer:
         return answer
 
 
-def _granted(answer) -> str:
-    """The grant out of imbu's reply, or a refusal that says the reply was not one.
+def _granted(answer) -> tuple[str, str]:
+    """The grant and the SAID out of imbu's reply, or a refusal that says the reply was not one.
 
-    A 200 carrying no grant is imbu's defect rather than the claimant's, and it must not surface as
+    A 200 carrying neither is imbu's defect rather than the claimant's, and it must not surface as
     a successful ceremony that handed over nothing.
+
+    The SAID is demanded, not read opportunistically. It is the credential's only name and the sole
+    handle for revoking it (@ybglap6e), and a reply that omits it leaves merti holding a credential
+    it can never name again — which is a worse outcome to discover later than to refuse now, and
+    is the shape of failure @g3lxeo asks for. imbu has answered with one since its @qibdz63o.
     """
     try:
-        found = answer.json()["grant"]
+        document = answer.json()
+        found, named = document["grant"], document["said"]
     except Exception as unreadable:
-        raise errors.ISSUER_REFUSED(status=str(answer.status_code), code="-",
-                                    because="the reply carried no grant") from unreadable
-    return found
+        raise errors.ISSUER_REFUSED(
+            status=str(answer.status_code), code="-",
+            because="the reply carried no grant and said") from unreadable
+    return found, named
 
 
 def _refusal(answer):
