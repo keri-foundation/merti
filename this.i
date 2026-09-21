@@ -414,6 +414,59 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             it would buy no privacy — and a holder who later wants to ask whether their credential
             still stands needs exactly this string.
 
+        Revocation is an operator's verb, and merti's public surface has no door to it = decision:
+          id: ybglap6e
+          why: >
+            The Issuer port gains `revoke(said=)`, both adapters implement it, and it is reachable
+            from `merti revoke` on the command line and from nowhere else. No HTTP route, on the
+            public surface or beside it.
+            The surface argument first, because it is the one that is not close. merti is a public,
+            unauthenticated, self-serve site sitting behind a bot filter that does not exist yet
+            (~6imv). A revocation route there would be an unauthenticated destroy verb on the
+            estate's credentials, which is the exact thing "untrusted input never carries authority"
+            forbids, and no amount of "we would authenticate it" changes the fact that merti has no
+            authentication to reach for. Rejected a route guarded by the ceremony token: a token
+            lives as long as a tab (@j3q3fg) and proves the holder walked a ceremony, not that they
+            may end a credential — and the party who wants to revoke is usually NOT the holder.
+            Rejected an admin route on a second port: that is a new authenticated surface, which is
+            a real design with a real threat model, and inventing one as a side effect of wanting a
+            revocation verb is how surfaces get built by accident. If merti ever needs one it
+            should be argued for on its own.
+            The CLI is not a consolation prize. The party entitled to revoke is whoever operates
+            this merti, they already have the process and the imbu key, and a verb they run is
+            authenticated by the fact that they are on the box — which is a claim that is true,
+            unlike the ones a route would have to make.
+            PUBLISHES AND DOES NOT CONVEY, so the verb returns nothing. imbu sends the holder
+            nothing: a revocation is complete when its `upd` settles, and every verifier learns by
+            replaying the TEL rather than by being told. merti could send the grown chain to the
+            holder over its own channel and deliberately does not — merti's channel is the email
+            address the credential is ABOUT, which the credential may have been revoked because the
+            claimant lost. Returning bytes nobody carries would only invite a caller to believe a
+            message went out. Rejected returning the chain and KEL "in case": an unused return value
+            is a suggestion, and this one suggests something false.
+            TWO LIMITS SHIP WITH IT, both stated rather than discovered. imbu's authority grid
+            scopes by verb and not by object (imbu ~4hgf), so a controller holding `destroy
+            commitment` can end ANY credential that imbu instance ever issued, not only the ones
+            merti caused. merti's answer is configuration and not code: the documented controller
+            grant has no destroy point at all, so the ordinary deployment can issue and cannot
+            revoke, and an operator who wants revocation widens the grant deliberately and takes
+            that exposure knowingly. That is the right shape while one imbu instance serves one
+            consumer, which is merti's deployment, and it stops being the right shape the day one
+            serves two.
+            And heti's `Registry.revoke` compares the SAID against the registry's single head, so a
+            registry that has issued twice refuses to revoke the first as though it were never
+            issued (~2qdq, imbu ~5zht). merti is built for per-credential revocation and does NOT
+            work around this: there is no "revoke the newest instead", no reordering, and no
+            retry. heti's refusal travels out as heti wrote it. Rejected papering over it so the
+            verb appears to work: a revocation that silently ends the wrong credential is worse
+            than one that refuses, and a workaround here would have to be unpicked when heti lands
+            the fix.
+            Accepted tradeoff, and it is large enough to say plainly: against today's heti this
+            verb is only exercisable on the most recent credential in a registry, so the happy path
+            has a narrower proof than it looks like it has. It ships anyway because the shape is
+            what is being decided — where revocation is reachable from, and what it returns — and
+            that shape does not change when heti's limit lifts.
+
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
       why: >
