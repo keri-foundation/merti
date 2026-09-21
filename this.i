@@ -324,6 +324,148 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             family. @g3lxeo's "distinct issuer facet per credential family" therefore arrives as
             deployment configuration rather than as merti juggling schemas — which is a better place
             for it than anywhere merti could have put it.
+          children:
+
+            merti signs imbu in plain RFC 9421, not in heti's KERI dialect = decision:
+              id: 6vwwglyb
+              why: >
+                The ImbuIssuer authenticates with `fiki.sign_request` directly, and merti's
+                control-plane requests no longer pass through `heti.ephemeral` at all. imbu's
+                @53rtolqu made its control plane answer TWO RFC 9421 dialects, discriminated on the
+                wire rather than by a fallback cascade: a request carrying `Signify-Resource` is
+                verified as heti's KERI flavour, and a request without one is offered to fiki, which
+                finds the signer's key inline in `keyid`. Both arms enforce everything @9gzkpj9v
+                requires; each enforces its own floor, because the intersection of the two covered
+                sets is `@method` alone.
+                THE PLAIN ARM IS STRONGER, and that is the reason rather than the weight. fiki's
+                DEFAULT_COVERED is `@method`, `@authority`, `@path`, `@query`, plus a Content-Digest
+                that fiki computes and covers whenever it is handed a body. heti's KERI dialect
+                covers `Signify-Resource`, `@method`, `@path` and `Signify-Timestamp` — no
+                `@authority` and, the one that matters, no `@query`. keripy's `ending.siginput`
+                structurally cannot cover a query string, so on the KERI arm a signed `GET …?limit=1`
+                and the same request rewritten to `?limit=1000000` carry the same valid signature.
+                merti's issuance is a POST with no query today, so this is not a live hole in merti;
+                it is a whole class of hole merti stops being exposed to as the control plane grows
+                verbs, and buying that costs nothing here.
+                Rejected: staying on the KERI arm because it works. It does work, and imbu's tick
+                6kv5 intends to pin one dialect per controller and refuse the other from that AID —
+                so which arm merti speaks stops being reversible at low cost once that lands, and
+                choosing the weaker one now would be choosing it for good.
+                Rejected: signing both ways, or choosing at runtime. imbu states plainly that the
+                dialect is a DEPLOYMENT property and not a fallback chain, for the reason that a
+                cascade makes every refusal provisional and lets one unaccepted caller buy every
+                arm's verification work. merti has no business reintroducing on the client side the
+                thing the server deliberately refused.
+                WHAT THIS DOES NOT BUY, stated because the obvious motive is the wrong one. It does
+                not remove heti, or keripy behind it, from merti. `adapters.py` resolves an OOBI and
+                verifies the claimant's two ceremony signatures through `heti.anchored.consume`,
+                which is KERI work that nothing plain can do, and @qnhbnf settled that the identifier
+                port stays local whichever issuer arm wins. merti's dependency closure is unchanged.
+                What changes is that the SIGNING path holds no KERI, so the arm that made merti hold
+                nothing able to sign a credential now also holds nothing able to parse CESR — and a
+                deployment that someday wires an identifier port with no heti in it would find the
+                issuer already clear.
+                Accepted tradeoff: one more direct dependency, since fiki is now named in
+                pyproject.toml rather than arriving behind heti. It is public, has two dependencies
+                of its own, and forbids keripy by a test, so the cost is a line in a manifest.
+                Accepted tradeoff, and the operational one to watch: the plain arm covers
+                `@authority`, which the KERI arm did not, so merti's signature now binds the host and
+                port it addressed imbu by. A deployment that puts anything between merti and imbu
+                that rewrites Host will fail authentication rather than degrade, which is the right
+                direction to fail and is still a way to be surprised. imbu refuses X-Forwarded-For
+                (@5xvju0cf), so there is no header that would paper over it.
+
+        An issuance yields a name as well as a grant = decision:
+          id: qisa6jvt
+          why: >
+            The Issuer port returns `Issued(grant, said)` rather than the grant bytes alone, and
+            both adapters name what they minted. The SAID is the credential's only name and the
+            sole handle for revoking it later (@ybglap6e), and issuance is the cheapest moment to
+            learn it as well as the only moment merti is guaranteed to be standing there. imbu's
+            control plane started answering `{"grant", "said"}` at its @qibdz63o; before that the
+            answer carried no name at all.
+            Rejected: leaving the port at bytes and asking imbu for the name when it is wanted.
+            There is no cheap later. imbu's only public reader scans and parses everything the
+            facet has ever issued (imbu tick 77pt), and merti would have to identify which row is
+            its credential by content — content merti deliberately never parses, because the grant
+            is bytes merti hands over and does not read (@qnhbnf). An interface that can only be
+            used by breaking another decision is not an interface.
+            Rejected: returning a tuple. Revocation already wants a second field out of this call
+            and a named record survives the third, which the seam @t53nhw built is supposed to.
+            BOTH ARMS NAME IT, and the cost of that is worth stating. heti's `Issuance` carries
+            acdc, chain, kel and the nonce paths, and no SAID — so `adapters.HetiIssuer` recovers
+            the name the same way imbu does, by matching the bytes it was just handed against
+            `facet.credentials(role="issued")`. That is an O(n) scan of everything the facet ever
+            issued, on every issuance, and it is now imbu's known-bad workaround living in a second
+            repo. Carried deliberately rather than avoided by letting one arm return no name: a
+            port that promises a credential's name on one adapter and not the other is not a seam,
+            it is a coin flip at deployment time, and the arm that would have been excused is the
+            one merti is supposed to be able to swap to. The fix is one line in heti — `Issuance`
+            should carry the SAID heti already computes when it retains the credential — and it
+            retires both copies at once (~3ugk).
+            Accepted tradeoff, and it is the one that matters: merti holds the name in the ceremony
+            record, which is in memory under a TTL (@5ao43h), so a restart drops it and the
+            operator's handle on that credential with it. This decision does not fix that and
+            should not be read as having fixed it — what it does is make the name available at the
+            moment it is cheap, so that persisting it is a change to ~3zsw rather than a search for
+            something unrecoverable.
+            The name also goes back to the claimant in merti's own response. It is the name of
+            their credential, they learn it the moment they admit the grant anyway, so withholding
+            it would buy no privacy — and a holder who later wants to ask whether their credential
+            still stands needs exactly this string.
+
+        Revocation is an operator's verb, and merti's public surface has no door to it = decision:
+          id: ybglap6e
+          why: >
+            The Issuer port gains `revoke(said=)`, both adapters implement it, and it is reachable
+            from `merti revoke` on the command line and from nowhere else. No HTTP route, on the
+            public surface or beside it.
+            The surface argument first, because it is the one that is not close. merti is a public,
+            unauthenticated, self-serve site sitting behind a bot filter that does not exist yet
+            (~6imv). A revocation route there would be an unauthenticated destroy verb on the
+            estate's credentials, which is the exact thing "untrusted input never carries authority"
+            forbids, and no amount of "we would authenticate it" changes the fact that merti has no
+            authentication to reach for. Rejected a route guarded by the ceremony token: a token
+            lives as long as a tab (@j3q3fg) and proves the holder walked a ceremony, not that they
+            may end a credential — and the party who wants to revoke is usually NOT the holder.
+            Rejected an admin route on a second port: that is a new authenticated surface, which is
+            a real design with a real threat model, and inventing one as a side effect of wanting a
+            revocation verb is how surfaces get built by accident. If merti ever needs one it
+            should be argued for on its own.
+            The CLI is not a consolation prize. The party entitled to revoke is whoever operates
+            this merti, they already have the process and the imbu key, and a verb they run is
+            authenticated by the fact that they are on the box — which is a claim that is true,
+            unlike the ones a route would have to make.
+            PUBLISHES AND DOES NOT CONVEY, so the verb returns nothing. imbu sends the holder
+            nothing: a revocation is complete when its `upd` settles, and every verifier learns by
+            replaying the TEL rather than by being told. merti could send the grown chain to the
+            holder over its own channel and deliberately does not — merti's channel is the email
+            address the credential is ABOUT, which the credential may have been revoked because the
+            claimant lost. Returning bytes nobody carries would only invite a caller to believe a
+            message went out. Rejected returning the chain and KEL "in case": an unused return value
+            is a suggestion, and this one suggests something false.
+            TWO LIMITS SHIP WITH IT, both stated rather than discovered. imbu's authority grid
+            scopes by verb and not by object (imbu ~4hgf), so a controller holding `destroy
+            commitment` can end ANY credential that imbu instance ever issued, not only the ones
+            merti caused. merti's answer is configuration and not code: the documented controller
+            grant has no destroy point at all, so the ordinary deployment can issue and cannot
+            revoke, and an operator who wants revocation widens the grant deliberately and takes
+            that exposure knowingly. That is the right shape while one imbu instance serves one
+            consumer, which is merti's deployment, and it stops being the right shape the day one
+            serves two.
+            And heti's `Registry.revoke` compares the SAID against the registry's single head, so a
+            registry that has issued twice refuses to revoke the first as though it were never
+            issued (~2qdq, imbu ~5zht). merti is built for per-credential revocation and does NOT
+            work around this: there is no "revoke the newest instead", no reordering, and no
+            retry. heti's refusal travels out as heti wrote it. Rejected papering over it so the
+            verb appears to work: a revocation that silently ends the wrong credential is worse
+            than one that refuses, and a workaround here would have to be unpicked when heti lands
+            the fix.
+            Accepted tradeoff, and it is large enough to say plainly: against today's heti this
+            verb is only exercisable on the most recent credential in a registry, so the happy path
+            has a narrower proof than it looks like it has. It ships anyway because the shape is
+            what is being decided — where revocation is reachable from, and what it returns — and
+            that shape does not change when heti's limit lifts.
 
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h

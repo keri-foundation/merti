@@ -10,7 +10,9 @@ rather than a redesign (``this.i`` @t53nhw):
 - :class:`Mailer` is the ceremony's oracle — the one that observes whether the claimant can read
   what was sent. Every future ceremony type replaces this and nothing else.
 - :class:`Issuer` mirrors ``Registry.issue`` followed by ``OwnFacet.grant``, which merti always does
-  together: an issuance nobody can receive is not an outcome worth having.
+  together: an issuance nobody can receive is not an outcome worth having. It hands back an
+  :class:`Issued` rather than bytes, because the credential's SAID is its only name and issuance is
+  the cheapest moment to learn it (@qisa6jvt).
 
 Nothing here raises for control flow. A verb either does the thing or raises a ``BakoboError``,
 which is the convention the whole substrate already follows.
@@ -57,9 +59,32 @@ class Mailer(Protocol):
         """Deliver ``code`` to ``address``, or raise."""
 
 
+@dataclass(frozen=True)
+class Issued:
+    """What an issuance produced: the bytes to hand over, and the credential's only name.
+
+    Named for heti's and imbu's own ``Issued``, per @t53nhw's rule that a port is shaped to the
+    verb that will implement it. ``said`` is the sole handle for revoking this credential later
+    (@ybglap6e) and the cheapest moment to learn it is now (@qisa6jvt), so every adapter names what
+    it minted rather than leaving one arm unable to.
+    """
+
+    grant: bytes
+    said: str
+
+
 @runtime_checkable
 class Issuer(Protocol):
     """Minting and handing over — always both, never just the first."""
 
-    def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
-        """Return the grant bytes conveying a credential bound to ``aid``."""
+    def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
+        """Mint a credential bound to ``aid``, and return the grant conveying it with its name."""
+
+    def revoke(self, *, said: str) -> None:
+        """End the credential named by ``said``, or raise.
+
+        Returns nothing, and that is the honest signature rather than an omission (@ybglap6e).
+        Revocation publishes and does not convey: it is complete when its TEL event settles, and
+        every verifier learns by replaying the TEL rather than by being told, so there is no
+        message to send and no bytes for a caller to carry.
+        """

@@ -1,27 +1,61 @@
 {
   "contract": "imbu-issuances",
-  "revision": 1,
-  "stated": "2026-09-12",
+  "revision": 2,
+  "stated": "2026-09-21",
+  "supersedes": {
+    "revision": 1,
+    "stated": "2026-09-12",
+    "what_changed": "Three things. (1) merti moved from heti's KERI dialect of RFC 9421 to plain RFC 9421 as bakobo/fiki produces it, so the whole `signing` block is restated. Revision 1's `why_not_plain_rfc9421` asserted that imbu refuses a valid plain RFC 9421 signature; that was true when written and imbu's this.i @53rtolqu made it false, which is what prompted this revision (imbu tick 6mm4). (2) Each issuance case's `body_requires` gained `said`, because merti now depends on the credential's name coming back rather than merely tolerating it. imbu already answers with one and asserted that `body_requires` is a floor and not a ceiling, so nothing imbu does has to change for this half. (3) /v1/imbu/revocations moved out of `not_used` and into `routes`, because merti now calls it. `refusal_envelope` is untouched, and it covers the new route as it covers the old one.",
+    "how_to_read_a_revision": "A revision moves the sha256 that imbu's vendored copy pins, so imbu must land a matching commit. Neither side revises this file alone (dev/standards/contracts.md)."
+  },
   "consumer": "bakobo/merti",
   "provider": "bakobo/imbu",
   "why": "merti's Issuer port can be served by imbu's control plane instead of by a lockbox merti holds (merti this.i @qnhbnf). This file is what merti depends on. merti replays it against its own client to prove it sends this; imbu vendors it and replays it against its real app to prove it accepts this. Neither side may edit it alone.",
-  "route": {
-    "method": "POST",
-    "path": "/v1/imbu/issuances"
+  "routes": {
+    "issuances": {
+      "method": "POST",
+      "path": "/v1/imbu/issuances",
+      "why": "Minting and conveying, fused. merti never issues without granting: an issuance nobody can receive is not an outcome worth having (merti ports.py)."
+    },
+    "revocations": {
+      "method": "POST",
+      "path": "/v1/imbu/revocations",
+      "why": "Ending a credential merti caused to be issued (merti this.i @ybglap6e). Reachable from `merti revoke` on the command line and from nothing on merti's HTTP surface, which is public and unauthenticated \u2014 a revocation door there would be an unauthenticated destroy verb.",
+      "request": {
+        "body": {
+          "said": "ECredentialTheCeremonyJustMinted0000000000"
+        },
+        "body_note": "The SAID merti captured at issuance, and the only thing this route takes. imbu refuses a said that is whitespace before it reaches heti."
+      },
+      "response": {
+        "status": 200,
+        "body_requires": [],
+        "body_note": "imbu answers {said, chain, kel}, with chain and kel base64. merti reads NONE of it, which is why body_requires is empty rather than listing fields merti does not use \u2014 a contract states what the consumer depends on, and merti depends only on the status.",
+        "publishes_and_does_not_convey": "A revocation is complete when its TEL event settles, and every verifier learns by replaying the TEL rather than by being told. imbu sends the holder nothing and merti sends the holder nothing. merti's only channel to a holder is the email address the credential is ABOUT, which may be exactly what they lost."
+      },
+      "limits_merti_accepts": [
+        "The grant is scoped by verb and not by object (imbu tick 4hgf): a controller holding `destroy commitment` can end any credential that imbu instance ever issued, not only the ones merti caused. merti's answer is configuration \u2014 the documented controller grant has no destroy point, so the ordinary deployment can issue and cannot revoke.",
+        "heti compares the said against the registry's single head (imbu tick 5zht, merti tick 2qdq), so a registry that has issued twice refuses to revoke the first as though it were never issued. merti does NOT work around this: no reordering, no retry, no revoking the newest instead. The refusal travels out as imbu wrote it."
+      ]
+    }
   },
   "signing": {
-    "dialect": "heti.ephemeral, the KERI flavour of RFC 9421",
-    "why_not_plain_rfc9421": "imbu verifies with heti's KERI dialect, which covers signify-resource and signify-timestamp. A valid plain RFC 9421 signature is refused. heti's ephemeral bundle is itself a translation layer over bakobo/fiki, so signing through heti is the same implementation with the right dialect.",
+    "dialect": "plain RFC 9421, as bakobo/fiki produces it",
+    "dialect_is_a_deployment_property": "imbu answers two dialects and discriminates on the wire rather than by a fallback cascade: a request carrying Signify-Resource is verified as heti's KERI flavour, and one without it is offered to fiki, which finds the signer's key inline in keyid. merti sends NO Signify-Resource header, and that absence is load-bearing rather than incidental \u2014 sending one would route the request to an arm merti no longer signs for. imbu's tick 6kv5 intends to pin one dialect per controller and refuse the other from that AID, at which point this field is what says which one merti is.",
+    "why_plain_rather_than_keri": "The plain arm is stronger, not merely lighter. It covers @authority and @query, and keripy's ending.siginput structurally cannot cover a query string \u2014 so on the KERI arm a signed request and the same request with its query rewritten carry the same valid signature. merti's issuances are POSTs with no query today, so this is a class of hole merti stops being exposed to rather than a live one being closed.",
+    "what_this_does_not_change": "merti still depends on heti and on keripy behind it. adapters.py resolves OOBIs and verifies the claimant's ceremony signatures through heti.anchored.consume, which is KERI work nothing plain can do. What holds no KERI now is merti's SIGNING path, not merti.",
     "signer_kind": "non-transferable",
-    "signer_note": "A bare Ed25519 key whose public half IS the AID (B...). No lockbox, nothing to rotate, nothing for a verifier to fetch. Registered once with imbu as a configured controller.",
+    "signer_note": "A bare Ed25519 key whose public half IS the AID (B...). No lockbox, nothing to rotate, nothing for a verifier to fetch. Registered once with imbu as a configured controller. On this dialect the key rides in the keyid parameter inside Signature-Input rather than in a header of its own, and imbu rebuilds the AID from it with fiki's own to_aid.",
     "covered_components": [
-      "Signify-Resource",
       "@method",
+      "@authority",
       "@path",
-      "Signify-Timestamp",
-      "Content-Digest"
+      "@query",
+      "content-digest"
     ],
-    "content_digest_required": "whenever there is a body at all, imbu requires content-digest among the covered components, not merely present as a header"
+    "covered_components_note": "The first four are imbu's VANILLA_REQUIRED_COMPONENTS, which are also fiki's DEFAULT_COVERED. Both sides write the set out rather than importing it, so a fiki that changed its defaults fails a test on each side instead of silently moving what is demanded and what is sent.",
+    "content_digest_required": "whenever there is a body at all, imbu requires content-digest among the covered components, not merely present as a header. This holds on both dialects: imbu computes required as claim.required + ((CONTENT_DIGEST,) if body else ()).",
+    "content_digest_is_fikis_to_compute": "merti hands fiki the body and fiki returns the Content-Digest header it covered. merti computes no digest of its own, because a separately computed one would be a second opinion about the same bytes. On this dialect fiki also verifies the digest on imbu's behalf, and imbu deliberately does not recheck it (imbu control/auth.py) \u2014 whoever performs the check owns which algorithms count."
   },
   "cases": [
     {
@@ -41,9 +75,13 @@
       },
       "response": {
         "status": 200,
-        "body_requires": ["grant"],
+        "body_requires": [
+          "grant",
+          "said"
+        ],
         "grant_encoding": "base64",
-        "grant_note": "An IPEX grant conveying the credential. merti hands the bytes to the claimant's tooling to admit; it never parses them."
+        "grant_note": "An IPEX grant conveying the credential. merti hands the bytes to the claimant's tooling to admit; it never parses them.",
+        "said_note": "The SAID of the credential just issued, and its only name. merti requires it rather than reading it opportunistically: it is the sole handle for revoking this credential (/v1/imbu/revocations takes nothing else), and imbu's only lookup that could recover it later scans and parses everything the facet has ever issued (imbu tick 77pt). A 200 carrying a grant and no said is therefore refused by merti as an issuance it could never name again, not accepted as a partial success. imbu has answered with one since its this.i @qibdz63o; an imbu older than that is refused, and that is intended."
       }
     },
     {
@@ -62,22 +100,35 @@
       },
       "response": {
         "status": 200,
-        "body_requires": ["grant"],
-        "grant_encoding": "base64"
+        "body_requires": [
+          "grant",
+          "said"
+        ],
+        "grant_encoding": "base64",
+        "said_note": "The SAID of the credential just issued, and its only name. merti requires it rather than reading it opportunistically: it is the sole handle for revoking this credential (/v1/imbu/revocations takes nothing else), and imbu's only lookup that could recover it later scans and parses everything the facet has ever issued (imbu tick 77pt). A 200 carrying a grant and no said is therefore refused by merti as an issuance it could never name again, not accepted as a partial success. imbu has answered with one since its this.i @qibdz63o; an imbu older than that is refused, and that is intended."
       }
     }
   ],
   "refusal_envelope": {
     "why": "merti surfaces imbu's reason rather than restating it, so the shape of a refusal is part of the contract even though which refusal fires is not.",
-    "applies_to": "any response with status >= 400",
+    "applies_to": "any response that is not a 2xx, on either route",
     "media_type": "application/problem+json",
-    "body_requires": ["code"],
+    "body_requires": [
+      "code"
+    ],
     "body_note": "RFC 9457 problem+json carrying imbu's own coded error. merti reads `code` and `detail` and reports them as the issuing service's reason.",
-    "merti_behaviour": "Any 4xx or 5xx becomes merti's e.state.conflict.issuer.f, carrying imbu's status and code. Nothing is issued, and merti says so."
+    "merti_behaviour": "A refusal becomes one of two merti codes per route, chosen by whether the status says the far side is having trouble or is judging the request. Retryable (.r): 408, 425, 429, and every 5xx except 501 and 505 \u2014 e.env.issuer.unavailable.r on issuance, e.env.revocation.unavailable.r on revocation. Permanent (.f): every other non-2xx \u2014 e.state.conflict.issuer.f and e.state.conflict.revocation.f. Both carry imbu's status and code. The split matters because the trailing token on a merti code is a promise about whether retrying could help, so a 502 reported as .f tells the reader the opposite of the truth (Copilot, PR #5).",
+    "why_not_below_400": "merti treats ONLY a 2xx as success. httpx does not follow redirects, so a 301 or 307 from imbu or from a proxy in front of it is an outcome nobody accepted \u2014 and on revocation, which reads nothing out of the body, anything looser is a fail-open that reports a revocation that never landed.",
+    "why_unknown_5xx_is_retryable": "501 and 505 are settled facts about what imbu implements; every other 5xx is treated as a bad moment, INCLUDING statuses no RFC defines. A proxy in front of imbu emits 520-527 and 599, and defaulting those to permanent is the expensive direction to be wrong in \u2014 a wasted retry costs one request, an abandoned revocation that would have worked costs a credential nobody ends (glm, fix review on PR #5).",
+    "grant_is_decoded_before_it_is_believed": "merti requires the grant to be valid base64 carrying at least one byte, decoded with validate=True. Python's b64decode otherwise DISCARDS characters outside the alphabet, so a grant of '!!!' decoded silently to zero bytes and satisfied a non-empty-string check; and an undecodable one raised binascii.Error past every coded boundary. Both are refusals now."
   },
   "not_used": {
     "why": "Recorded so that a later reader does not assume merti simply has not got round to these.",
-    "routes": ["/v1/imbu/resolutions", "/v1/imbu/verifications", "/v1/imbu/confirmations"],
-    "reason": "resolve_other goes through heti's Lockbox.add_other, which writes an address-book entry heti has no verb to remove — imbu's own tick 73xp. merti resolves by replaying an OOBI's bytes through heti's pure path and keeps no contact. Resolution needs no keys, which is the only thing imbu is wanted for here."
+    "routes": [
+      "/v1/imbu/resolutions",
+      "/v1/imbu/verifications",
+      "/v1/imbu/confirmations"
+    ],
+    "reason": "resolve_other goes through heti's Lockbox.add_other, which writes an address-book entry heti has no verb to remove \u2014 imbu's own tick 73xp. merti resolves by replaying an OOBI's bytes through heti's pure path and keeps no contact. Resolution needs no keys, which is the only thing imbu is wanted for here. /v1/imbu/revocations was on this list in revision 1 and is not any more; see routes.revocations."
   }
 }

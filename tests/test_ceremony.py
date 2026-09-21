@@ -66,6 +66,15 @@ def walk_to_address(merti):
     return token
 
 
+def walk_to_terms(merti, mailer):
+    """Steps three through six: everything before the terms, so step eight can be reached."""
+    token = walk_to_address(merti)
+    merti.offer_address(token=token, address="alice@example.com", consent=True)
+    code = mailer.last_code()
+    merti.prove_address(token=token, code=code, signature=fake_signature(code.encode()))
+    return token
+
+
 def test_defaults_are_real_when_nothing_is_injected():
     """The production wiring — a real clock and real entropy — is the untested path otherwise."""
     merti = Merti(identifiers=FakeIdentifiers(), mailer=FakeMailer(), issuer=FakeIssuer())
@@ -93,8 +102,9 @@ def test_the_whole_ceremony(parts, merti):
     merti.prove_address(token=token, code=code, signature=fake_signature(code.encode()))
     assert merti.stage(token=token) is Stage.TERMS
 
-    grant = merti.issue(token=token)
-    assert grant.startswith(b"-FAKE-GRANT-")
+    issued = merti.issue(token=token)
+    assert issued.grant.startswith(b"-FAKE-GRANT-")
+    assert issued.said
     assert merti.stage(token=token) is Stage.ISSUED
     aid, address, expires = issuer.issued[0]
     assert (aid, address) == (AID, "alice@example.com")
@@ -286,6 +296,41 @@ def test_issue_is_not_the_step_this_ceremony_is_on(merti):
     with pytest.raises(BakoboError) as raised:
         merti.issue(token=token)
     assert raised.value.code == errors.STAGE_CONFLICT.code
+
+
+def test_the_ceremony_keeps_the_credentials_name(parts, merti):
+    """~3zsw will persist this; @qisa6jvt's job is that there is something to persist.
+
+    The SAID is the only handle for revoking this credential later, and the ceremony record is
+    where merti is holding it until in-flight state is durable.
+    """
+    _, mailer, _, _, _ = parts
+    token = walk_to_terms(merti, mailer)
+    issued = merti.issue(token=token)
+    assert merti.credential(token=token) == issued.said
+
+
+def test_a_ceremony_that_has_not_issued_names_no_credential(parts, merti):
+    """Not an empty string and not a guess: there is nothing to name yet, and it says so."""
+    _, mailer, _, _, _ = parts
+    token = walk_to_terms(merti, mailer)
+    assert merti.credential(token=token) is None
+
+
+def test_the_fake_issuer_answers_the_whole_port_including_revocation(parts, merti):
+    """The prototype runs on the fakes, so a verb missing here is a verb the prototype cannot show.
+
+    The fake ends nothing — there is no TEL to append to — but it records, because a no-op that
+    forgets would make the verb unobservable to whatever drives it.
+    """
+    from merti.ports import Issuer
+
+    _, mailer, issuer, _, _ = parts
+    assert isinstance(issuer, Issuer)
+    token = walk_to_terms(merti, mailer)
+    issued = merti.issue(token=token)
+    assert issuer.revoke(said=issued.said) is None
+    assert issuer.revoked == [issued.said]
 
 
 # -- the predicates, at their edges -----------------------------------------------------------

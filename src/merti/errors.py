@@ -61,6 +61,52 @@ ISSUER_REFUSED = ErrorCode(
          "submitted, so repeating the ceremony is unlikely to change it.",
 )
 
+ISSUER_UNAVAILABLE = ErrorCode(
+    "e.env.issuer.unavailable.r",
+    "The service that mints credentials is having trouble just now.",
+    detail="The issuing service answered {status} with {code}: {because}.",
+    args=("status", "code", "because"),
+    hint="Nothing was issued, and this one is worth retrying — the service answered, but with a "
+         "fault on its own side rather than a judgement about what you submitted.",
+)
+
+REVOCATION_UNREACHABLE = ErrorCode(
+    "e.env.revocation.unreachable.r",
+    "I could not reach the service that revokes credentials.",
+    detail="The issuing service at {where} did not answer.",
+    args=("where",),
+    hint="Nothing was revoked, so the credential still stands. Try again once the service is "
+         "reachable.",
+)
+
+REVOCATION_REFUSED = ErrorCode(
+    "e.state.conflict.revocation.f",
+    "The service that revokes credentials refused to end it.",
+    detail="The issuing service answered {status} with {code}: {because}.",
+    args=("status", "code", "because"),
+    hint="Nothing was revoked and the credential still stands. Two reasons are common and neither "
+         "is a transient fault: this merti's controller grant may hold no destroy point, or the "
+         "credential named may not be the one its registry most recently issued.",
+)
+
+REVOCATION_UNAVAILABLE = ErrorCode(
+    "e.env.revocation.unavailable.r",
+    "The service that revokes credentials is having trouble just now.",
+    detail="The issuing service answered {status} with {code}: {because}.",
+    args=("status", "code", "because"),
+    hint="Nothing was revoked and the credential still stands. This one is worth retrying — the "
+         "service answered, but with a fault on its own side rather than a refusal to end it.",
+)
+
+KEY_UNUSABLE = ErrorCode(
+    "e.input.format.key.f",
+    "That file does not hold a key I can sign with.",
+    detail="Nothing usable as an Ed25519 seed could be read from {where}: {because}.",
+    args=("where", "because"),
+    hint="The file holds the seed as base64url text and nothing else. Check the path, and check "
+         "that you pointed me at the seed rather than at the AID it derives.",
+)
+
 MAIL_UNDELIVERABLE = ErrorCode(
     "e.env.mail.undeliverable.r",
     "I could not send the code just now.",

@@ -129,7 +129,12 @@ def test_the_whole_ceremony_with_real_identifiers_and_a_real_credential(claimant
                           signature=facet.sign(data=typed.encode()).decode())
     assert service.stage(token=token) is Stage.TERMS
 
-    grant = service.issue(token=token)
+    issued = service.issue(token=token)
     assert service.stage(token=token) is Stage.ISSUED
-    assert len(grant) > 1000
-    print(f"\nissued {len(grant)} bytes of IPEX grant to {facet.aid}")
+    assert len(issued.grant) > 1000
+    # The name as well as the bytes (`this.i` @qisa6jvt), against real heti retention rather than
+    # a fixture — this oracle is the only place the SAID recovery runs on a credential heti
+    # actually kept.
+    assert issued.said == service.credential(token=token)
+    assert issued.said.startswith("E")
+    print(f"\nissued {len(issued.grant)} bytes of IPEX grant to {facet.aid}, as {issued.said}")

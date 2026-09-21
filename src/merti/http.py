@@ -169,9 +169,13 @@ class Credential(_Bound):
 
     def on_post(self, request, response, aid: str) -> None:
         token = self._token(request, aid)
-        grant = self._service.issue(token=token)
+        issued = self._service.issue(token=token)
         response.status = falcon.HTTP_201
-        response.media = {"grant": grant.decode(), "stage": self._service.stage(token=token).value}
+        # `said` is the holder's own credential's name, which they learn anyway the moment they
+        # admit the grant — and the string they need to ask later whether it still stands
+        # (`this.i` @qisa6jvt).
+        response.media = {"grant": issued.grant.decode(), "said": issued.said,
+                          "stage": self._service.stage(token=token).value}
 
 
 class Mailbox:

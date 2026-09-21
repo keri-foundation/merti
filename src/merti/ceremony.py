@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 from . import code as code_mod, errors, oobi as oobis
-from .ports import Identifiers, Issuer, Mailer
+from .ports import Identifiers, Issued, Issuer, Mailer
 
 LIMITS = {"oobi": 2048, "signature": 4096, "address": 254, "code": 64, "token": 128}
 """What each submitted value may not exceed, per ``dev/standards/input-handling.md``: size before
@@ -55,6 +55,13 @@ class Ceremony:
     address: str | None = None
     code: str | None = None
     grant: bytes | None = None
+    said: str | None = None
+    """The credential's only name, kept from the moment of issuance (``this.i`` @qisa6jvt).
+
+    In memory with the rest of the ceremony and under the same TTL, so a restart drops it. That is
+    ~3zsw's problem and this field does not solve it; what it does is make the name present to be
+    persisted, rather than something later work has to go looking for.
+    """
 
 
 @dataclass(frozen=True)
@@ -160,15 +167,16 @@ class Merti:
         ceremony.stage = Stage.TERMS
         self._touch(ceremony)
 
-    def issue(self, *, token: str) -> bytes:
+    def issue(self, *, token: str) -> Issued:
         """Step eight. Mint and hand over — the claimant's admit is what accepts the terms."""
         ceremony = self._held(token)
         self._demand(ceremony, Stage.TERMS)
-        ceremony.grant = self._issuer.issue(aid=ceremony.aid, address=ceremony.address or "",
-                                            expires=self._clock() + self._validity)
+        issued = self._issuer.issue(aid=ceremony.aid, address=ceremony.address or "",
+                                    expires=self._clock() + self._validity)
+        ceremony.grant, ceremony.said = issued.grant, issued.said
         ceremony.stage = Stage.ISSUED
         self._touch(ceremony)
-        return ceremony.grant
+        return issued
 
     def stage(self, *, token: str) -> Stage:
         """What step the caller is on, for a tab that reloaded without losing its token."""
@@ -177,6 +185,14 @@ class Merti:
     def identify(self, *, token: str) -> str:
         """Whose ceremony a token names, so a binding can refuse a token used against another."""
         return self._held(token).aid
+
+    def credential(self, *, token: str) -> str | None:
+        """What this ceremony issued, by name, or ``None`` if it has not issued yet.
+
+        ``None`` rather than an empty string, because "no credential" and "a credential with an
+        empty name" are different facts and only one of them is ever true here (@qisa6jvt).
+        """
+        return self._held(token).said
 
     # -- internals --------------------------------------------------------------------------
 

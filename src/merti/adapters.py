@@ -43,7 +43,7 @@ from heti.anchored.consume import resolve as anchored
 from heti.anchored.consume.types import Evidence, Segment
 
 from . import errors, oobi as oobis, schemas
-from .ports import Resolved
+from .ports import Issued, Resolved
 
 OOBI_FETCH_CAP = 32 * 1024 * 1024
 """The most merti will read from an OOBI, matching heti's own ``FETCH_CAP``.
@@ -209,7 +209,7 @@ class HetiIssuer:
     """
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
 
-    def issue(self, *, aid: str, address: str, expires: datetime) -> bytes:
+    def issue(self, *, aid: str, address: str, expires: datetime) -> Issued:
         issuance = _run(self.registry.issue(
             schema=self.schema,
             attributes=schemas.proof_of_control_attributes(
@@ -219,12 +219,52 @@ class HetiIssuer:
             issuee=aid,
             rules=self.rules,
         ))
-        return self.facet.grant(
+        grant = self.facet.grant(
             recipient=aid, issuance=issuance,
             message="Proof that you control this email address.",
         )
+        return Issued(grant=grant, said=_said_of(self.facet, issuance))
+
+    def revoke(self, *, said: str) -> None:  # ~2qdq
+        """End the credential named by ``said``. Publishes, conveys nothing (@ybglap6e).
+
+        heti's ``Revocation`` carries the grown chain and the KEL, and merti drops both for the
+        same reason the imbu arm does: a verifier learns by replaying the TEL, so there is nothing
+        to deliver.
+
+        ~2qdq — heti compares the SAID against the registry's single head and raises its own
+        ``NOT_ISSUED`` for anything else, so a registry that has issued twice can revoke only the
+        second credential. heti's refusal travels out untranslated, which is this module's standing
+        boundary: heti owns its own failures and merti does not re-mint them.
+        """
+        _run(self.registry.revoke(said=said))
 
 
+def _said_of(facet, issuance) -> str:  # ~3ugk
+    """The SAID of the credential just issued, asked of heti rather than read out of its bytes.
+
+    heti's ``Issuance`` carries acdc, chain, kel and the nonce paths, and no SAID, so the name of
+    what was just minted has to be recovered. merti does NOT parse the ACDC to get it: those bytes
+    are genus-pinned, and reading them would mean merti knowing heti's serialization convention and
+    reaching past the boundary where heti owns keripy — the same boundary @qnhbnf keeps the grant
+    itself on the far side of.
+
+    So it asks heti, through the one public reader there is. ``credentials(role="issued")`` returns
+    what the facet retained together with the SAID heti read off it, and the entry whose bytes are
+    the ones just handed back IS the credential just issued — byte equality, not a heuristic, since
+    both are the same pinned serialization heti kept a moment ago.
+
+    ~3ugk — that listing reads and parses every row, so this is O(n) in everything this facet has
+    ever issued, on every issuance. It is imbu's ``_said_of`` almost verbatim, which is a second
+    copy of a known-bad workaround and is carried on purpose (@qisa6jvt): the alternative was an
+    arm of the port that cannot name what it minted. One line in heti retires both.
+
+    A missing entry would be heti contradicting itself — it retains what it issues before it
+    returns — so the KeyError surfaces as merti's own defect rather than being dressed up as a
+    refusal a claimant could act on.
+    """
+    kept = {entry.acdc: entry.said for entry in facet.credentials(role="issued")}
+    return kept[issuance.acdc]
 
 
 def open_issuer(*, home: str, passcode: str, alias: str, witnesses, schema_raw: bytes,
