@@ -345,6 +345,50 @@ def test_no_reply_can_produce_a_grant_of_zero_bytes():
             assert refused.code == errors.ISSUER_REFUSED.code
 
 
+@pytest.mark.parametrize("present,names,not_names", [
+    ({"grant": "AAA="}, "said", "grant"),
+    ({"said": SAID}, "grant", "said"),
+])
+def test_a_reply_missing_one_field_says_which_one(present, names, not_names):
+    """Copilot, PR #5 body finding. The detail said "no grant and said" whenever either was gone.
+
+    So the case that actually happens — an imbu older than @qibdz63o, answering with a grant and
+    no name — reported the grant as missing too, which is the one fact the operator would have
+    acted on and the one that was false.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(200, json=present))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    rendered = str(caught.value)
+    assert f"no {names}" in rendered
+    assert f"no {not_names}" not in rendered
+
+
+def test_a_reply_that_is_not_json_says_that_rather_than_naming_fields():
+    made, _ = _issuer(lambda request: httpx.Response(200, content=b"<html>"))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert "not a JSON object" in str(caught.value)
+
+
+@pytest.mark.parametrize("body", [b"null", b"42", b"true", b'["grant", "said"]', b'"grant said"'])
+def test_valid_json_that_is_not_an_object_is_a_refusal_rather_than_a_typeerror(body):
+    """kimi, fix review on PR #5 — a regression this round introduced and this round caught.
+
+    Narrowing the try to json() alone left the membership test and the subscript unprotected, so
+    each of these raised TypeError past the function whose whole job is to stop that. The array
+    and the string are the nastier pair: `"grant" in ["grant", "said"]` is True by element and
+    `"grant" in "grant said"` is True by substring, so both walked past the missing-field check
+    before failing on the subscript.
+    """
+    made, _ = _issuer(lambda request: httpx.Response(
+        200, content=body, headers={"content-type": "application/json"}))
+    with pytest.raises(BakoboError) as caught:
+        made.issue(aid="EClaimant", address="a@b.c", expires=EXPIRES)
+    assert caught.value.code == errors.ISSUER_REFUSED.code
+    assert "not a JSON object" in str(caught.value)
+
+
 def test_a_success_carrying_a_grant_but_no_name_is_a_refusal_too():
     """A credential merti can never name again is worse found now than found at revocation time.
 

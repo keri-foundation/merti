@@ -153,3 +153,53 @@ def test_the_seed_is_read_from_a_file_rather_than_argv(tmp_path):
     built = issuer_for(base_url="http://127.0.0.1:9999", key_file=str(seed))
     assert built.key.aid == key.aid
     assert built.base_url == "http://127.0.0.1:9999"
+
+
+@pytest.mark.parametrize("junk", [
+    "{seed}\n{seed}",
+    "-----BEGIN KEY-----\n{seed}\n-----END KEY-----",
+    "{seed} # the one for staging",
+    "{seed}!!!",
+])
+def test_a_key_file_holding_a_good_seed_plus_garbage_is_refused(tmp_path, junk):
+    """Copilot, PR #5. urlsafe_b64decode DISCARDS out-of-alphabet characters.
+
+    So a file with a valid seed and anything else in it — a second seed from a bad paste, a PEM
+    wrapper, a trailing comment — decoded to whatever survived the filter and was accepted as a
+    credential. The same defect as the one closed in imbu._granted, in the other place merti turns
+    base64 into bytes.
+    """
+    from fiki import Key
+
+    good = base64.urlsafe_b64encode(Key.generate().seed).decode().rstrip("=")
+    where = tmp_path / "seed"
+    where.write_text(junk.format(seed=good))
+    with pytest.raises(BakoboError) as caught:
+        issuer_for(base_url="http://x", key_file=str(where))
+    assert caught.value.code == errors.KEY_UNUSABLE.code
+
+
+def test_a_seed_spelled_with_the_base64url_characters_still_decodes(tmp_path):
+    """Strict is not the same as narrow: a real seed spelled base64url still has to work.
+
+    Generated until a seed lands that actually uses `-` or `_`, so this exercises the alphabet
+    rather than merely the happy path that would pass under either decoder.
+
+    Deliberately NOT a claim that `+` and `/` are refused — `altchars` translates before the
+    alphabet check, so standard base64 is still accepted, exactly as it was under the permissive
+    decoder (kimi, fix review on PR #5). That is not the defect being closed: the defect was
+    silent discarding, and a standard spelling decodes to the same bytes as its url-safe twin, so
+    there is no wrong-key hazard in accepting both.
+    """
+    from fiki import Key
+
+    for _ in range(200):
+        key = Key.generate()
+        spelled = base64.urlsafe_b64encode(key.seed).decode().rstrip("=")
+        if "-" in spelled or "_" in spelled:
+            break
+    else:                                                    # pragma: no cover - 200 misses is ~0
+        pytest.skip("no seed using the url-safe characters turned up")
+    where = tmp_path / "seed"
+    where.write_text(spelled + "\n")
+    assert issuer_for(base_url="http://x", key_file=str(where)).key.aid == key.aid

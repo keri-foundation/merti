@@ -228,11 +228,28 @@ def _granted(answer) -> Issued:
     """
     try:
         document = answer.json()
-        found, named = document["grant"], document["said"]
     except Exception as unreadable:
         raise errors.ISSUER_REFUSED(
             status=str(answer.status_code), code="-",
-            because="the reply carried no grant and said") from unreadable
+            because="the reply was not a JSON object") from unreadable
+    # The isinstance is not belt and braces; it is the check the sentence above already promises
+    # (kimi, fix review on PR #5). Narrowing the try to json() alone left the membership test and
+    # the subscript below unprotected, so a body of `null`, `42` or `["grant", "said"]` — all
+    # valid JSON, none of them an object — raised TypeError straight past this function, which
+    # exists to stop exactly that. The version before this round caught it only by having
+    # everything inside one `except Exception`, which is luck rather than a guard.
+    if not isinstance(document, dict):
+        raise errors.ISSUER_REFUSED(status=str(answer.status_code), code="-",
+                                    because="the reply was not a JSON object")
+    # Named one at a time, because "no grant and said" reported BOTH missing whenever either was
+    # (Copilot, PR #5) — and the one that actually goes missing is `said`, against an imbu older
+    # than @qibdz63o, which is precisely the case the operator needs named accurately.
+    missing = [what for what in ("grant", "said") if what not in document]
+    if missing:
+        raise errors.ISSUER_REFUSED(
+            status=str(answer.status_code), code="-",
+            because=f"the reply carried no {' and no '.join(missing)}")
+    found, named = document["grant"], document["said"]
     for value, what in ((found, "grant"), (named, "said")):
         if not isinstance(value, str) or not value.strip():
             raise errors.ISSUER_REFUSED(

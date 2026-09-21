@@ -93,10 +93,19 @@ def issuer_for(*, base_url: str, key_file: str) -> ImbuIssuer:
     the door, and which subclass fiki raises for a given malformation is fiki's to change. Catching
     ``MalformedKey`` alone would be merti depending on a detail it has no business knowing — and it
     is what the first draft of this fix did, so the suite caught it rather than an operator.
+
+    ``validate=True``, because ``urlsafe_b64decode`` is the permissive decoder and DISCARDS every
+    character outside the alphabet (Copilot, PR #5). A key file holding a good seed with anything
+    else in it — a second seed concatenated by a bad copy-paste, a PEM header, a stray comment —
+    decoded to whatever survived the filter and was accepted as a credential. This is the same
+    defect as the one closed in ``imbu._granted`` two commits ago, in the other place merti turns
+    base64 into bytes, and finding one and not sweeping for the other is what left it here.
     """
     try:
         seed = pathlib.Path(key_file).read_text().strip()
-        raw = base64.urlsafe_b64decode(seed + "=" * (-len(seed) % 4))
+        # b64decode with altchars rather than urlsafe_b64decode, only because the urlsafe spelling
+        # has no validate parameter to pass. Same alphabet, strict instead of forgiving.
+        raw = base64.b64decode(seed + "=" * (-len(seed) % 4), altchars=b"-_", validate=True)
         key = Key.from_seed(raw)
     except (OSError, ValueError, binascii.Error, TypeError, FikiError) as unusable:
         raise errors.KEY_UNUSABLE(where=key_file, because=str(unusable) or
