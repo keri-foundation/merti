@@ -39,7 +39,7 @@ dependencies = [
     # keri directly. merti reaches CESR only through heti's verbs, so letting the pin arrive
     # transitively is what makes a divergence between the two impossible rather than merely
     # forbidden by a comment.
-    "heti @ git+ssh://git@github.com/bakobo/heti@174981a7c6407ec41f5737948f3f02cfdf3451b2",
+    "heti @ git+ssh://git@github.com/bakobo/heti@a34164d3a4c59b9370d8dd77aac9735191e3e4fc",
     "falcon",
     "waitress",
 ]
