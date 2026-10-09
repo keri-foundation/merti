@@ -55,7 +55,7 @@ ISSUANCES_PATH = "/v1/imbu/issuances"
 """imbu's control-plane route for minting and conveying. Its fixed-segment shape is imbu's URL
 standard, so merti states the path rather than composing one."""
 
-REVOCATIONS_PATH = "/v1/imbu/revocations"  # ~2qdq
+REVOCATIONS_PATH = "/v1/imbu/revocations"
 """imbu's control-plane route for ending a credential (``this.i`` @ybglap6e).
 
 Reachable only from ``merti revoke``, never from merti's own HTTP surface, which is public and
@@ -114,7 +114,7 @@ class ImbuIssuer:
                                    unavailable=errors.ISSUER_UNAVAILABLE)
         return _granted(answer)
 
-    def revoke(self, *, said: str) -> None:  # ~2qdq
+    def revoke(self, *, said: str) -> None:
         """End the credential named by ``said``. Publishes, conveys nothing (@ybglap6e).
 
         imbu's answer carries the grown chain and the issuer's KEL, and merti reads neither. A
@@ -122,10 +122,9 @@ class ImbuIssuer:
         to deliver and nobody merti could deliver it to — merti's only channel to the holder is the
         email address the credential is about, which may be the thing they lost.
 
-        ~2qdq — heti compares the SAID against the registry's single head, so a registry that has
-        issued twice refuses to revoke the first as though it were never issued. That refusal
-        travels out as imbu wrote it rather than being worked around here: a revocation that
-        silently ended the wrong credential would be worse than one that refuses.
+        Any credential the registry issued and has not revoked can be ended, not only its most
+        recent: imbu's heti walks the settled TEL for the credential's own state (heti 56ab0a5).
+        A refusal travels out as imbu wrote it rather than being interpreted here.
         """
         body = json.dumps({"said": said}, separators=(",", ":")).encode()
         where = f"{self.base_url.rstrip('/')}{REVOCATIONS_PATH}"

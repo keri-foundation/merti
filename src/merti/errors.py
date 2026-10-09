@@ -86,7 +86,8 @@ REVOCATION_REFUSED = ErrorCode(
     args=("status", "code", "because"),
     hint="Nothing was revoked and the credential still stands. Two reasons are common and neither "
          "is a transient fault: this merti's controller grant may hold no destroy point, or the "
-         "credential named may not be the one its registry most recently issued.",
+         "registry may not attest the credential named, because it never issued it or has "
+         "already revoked it.",
 )
 
 REVOCATION_UNAVAILABLE = ErrorCode(

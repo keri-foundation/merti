@@ -458,8 +458,8 @@ def test_an_unreachable_imbu_says_the_credential_still_stands():
 @pytest.mark.parametrize("status,body,why", [
     (403, {"code": "e.perm.denied.act.f", "detail": "holds no destroy point"},
      "~4hgf: the ordinary deployment grant has no destroy point, so this is the common refusal"),
-    (409, {"code": "e.state.missing.issuance.f", "detail": "the registry head is another said"},
-     "~2qdq: heti revokes only what the registry's head commits to"),
+    (409, {"code": "e.state.missing.issuance.f", "detail": "the registry does not record that said as issued"},
+     "a said the registry never issued, which heti refuses by name"),
     (404, {"title": "no such route"}, "anything else imbu can answer permanently"),
 ])
 def test_a_refused_revocation_carries_imbus_reason_and_is_not_an_issuance_refusal(status, body, why):

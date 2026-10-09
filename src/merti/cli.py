@@ -142,7 +142,7 @@ def _revoke(options, *, issuer) -> int:
     A ``BakoboError`` is caught rather than allowed to traceback because an operator running a
     command deserves the sentence the error already carries, and the reasons that actually happen
     here are all things they can act on: an unreadable key file, a controller grant with no destroy
-    point, and a credential that is not its registry's most recent (~2qdq).
+    point, and a credential the registry does not attest or has already revoked.
 
     Building the issuer is inside the ``try`` deliberately, because reading the key file is the
     first thing that can fail and was the one failure that used to escape as a traceback.
