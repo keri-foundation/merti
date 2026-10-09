@@ -18,19 +18,12 @@ dependencies = [
     # RFC 9421 request signing for the imbu control plane (`this.i` @6vwwglyb). Public, so plain
     # HTTPS resolves it; `#subdirectory=py` because fiki is one repo of five language ports.
     #
-    # NOT coupled to heti today, and an earlier version of this comment claimed it was (Copilot,
-    # PR #5). The heti commit pinned below PREDATES heti's own adoption of fiki (heti bf963b1), so
-    # the lock resolves heti with no fiki at all — see `uv.lock`, where heti's dependencies are
-    # bakobo-errors, httpx, keri and pyzipper. There is no conflict to have, and no hard
-    # resolution failure to point at. The commit chosen here is simply the one heti's *main* uses,
-    # so that nothing has to move when the coupling does become real.
-    #
-    # It becomes real the moment merti's heti pin REACHES bf963b1 — that commit is the adoption
-    # itself, not the one before it — because from there heti names fiki by a direct
-    # git reference, merti names it by another, and two URLs for one package name is a resolution
-    # failure uv cannot settle rather than a version negotiation — the same trap bakobo-errors
-    # carries above. Whoever moves the heti pin has to move this one to match in the same breath.
-    "fiki @ git+https://github.com/bakobo/fiki@9ccc07f#subdirectory=py",
+    # Coupled to heti, and pinned to the commit heti pins. merti's heti pin is past heti bf963b1,
+    # where heti adopted fiki by a direct git reference, so heti names fiki by one URL and merti by
+    # another; two URLs for one package name is a resolution failure uv cannot settle rather than
+    # a version negotiation — the same trap bakobo-errors carries above. Moving the heti pin means
+    # moving this one to match in the same breath.
+    "fiki @ git+https://github.com/bakobo/fiki@e3173da115bad1e3f45e08096c5991c89ccd0c7b#subdirectory=py",
     # SSH because heti is private and every Bakobo developer already has SSH keys, so a fresh
     # clone needs no credential setup. CI has no SSH key and instead rewrites this to an HTTPS
     # URL carrying a Bakobo Dependency Reader token (.github/workflows/ci.yml).
@@ -39,7 +32,7 @@ dependencies = [
     # keri directly. merti reaches CESR only through heti's verbs, so letting the pin arrive
     # transitively is what makes a divergence between the two impossible rather than merely
     # forbidden by a comment.
-    "heti @ git+ssh://git@github.com/bakobo/heti@a34164d3a4c59b9370d8dd77aac9735191e3e4fc",
+    "heti @ git+ssh://git@github.com/bakobo/heti@94f096b240b2ec3983d0080f0fb68a68ded4c72e",
     "falcon",
     "waitress",
 ]

@@ -68,7 +68,7 @@ The fake identifier port accepts the literal string `signed:<the bytes you were 
 |---|---|
 | [`this.i`](this.i) | The intent tree — the source of truth for why this repo is built the way it is. Read it before designing anything. |
 | [`docs/ceremony-email.md`](docs/ceremony-email.md) | The email proof-of-control walkthrough: the flow in the words the person reads, what they need before step one, and where it breaks. |
-| [`docs/revocation.md`](docs/revocation.md) | How an operator ends a credential merti issued, and the two limits that ship with it — imbu grants `destroy` by verb rather than by credential, and heti today revokes only a registry's most recent one. |
+| [`docs/revocation.md`](docs/revocation.md) | How an operator ends a credential merti issued, and the limit that ships with it — imbu grants `destroy` by verb rather than by credential. |
 | [`docs/initiative.md`](docs/initiative.md) | The analysis merti came out of: which of `bakobo/schema`'s credential types an oracle can judge, which belong to somebody else, the later phases, and what the dogfood buys them. |
 | [`reviews/`](reviews) | Permanent review records, one directory per run. |
 | `src/merti/ceremony.py` | The state machine. Everything the person walks, and nothing about email. |

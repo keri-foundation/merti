@@ -330,8 +330,8 @@ wheels = [
 
 [[package]]
 name = "fiki"
-version = "0.5.0"
-source = { git = "https://github.com/bakobo/fiki?subdirectory=py&rev=9ccc07f#9ccc07ff99c920eaed436a7acfd28e1d1473f832" }
+version = "0.8.0"
+source = { git = "https://github.com/bakobo/fiki?subdirectory=py&rev=e3173da115bad1e3f45e08096c5991c89ccd0c7b#e3173da115bad1e3f45e08096c5991c89ccd0c7b" }
 dependencies = [
     { name = "cryptography" },
     { name = "http-sfv" },
@@ -358,7 +358,7 @@ wheels = [
 [[package]]
 name = "heti"
 version = "0.0.0"
-source = { git = "ssh://git@github.com/bakobo/heti?rev=a34164d3a4c59b9370d8dd77aac9735191e3e4fc#a34164d3a4c59b9370d8dd77aac9735191e3e4fc" }
+source = { git = "ssh://git@github.com/bakobo/heti?rev=94f096b240b2ec3983d0080f0fb68a68ded4c72e#94f096b240b2ec3983d0080f0fb68a68ded4c72e" }
 dependencies = [
     { name = "bakobo-errors" },
     { name = "fiki" },
@@ -514,7 +514,7 @@ wheels = [
 [[package]]
 name = "keri"
 version = "2.1.0.dev1"
-source = { git = "https://github.com/bakobo/keripy?rev=429edc9a4256617de1f5d6ec48dea4d21ed48872#429edc9a4256617de1f5d6ec48dea4d21ed48872" }
+source = { git = "https://github.com/bakobo/keripy?rev=6f95d31487874a3c426ea06d470c268bf5997561#6f95d31487874a3c426ea06d470c268bf5997561" }
 dependencies = [
     { name = "apispec" },
     { name = "blake3" },
@@ -577,8 +577,8 @@ dev = [
 requires-dist = [
     { name = "bakobo-errors", git = "https://github.com/bakobo/errors?rev=cec417292463a6a4b9ff5485d2d01fb0eead100c" },
     { name = "falcon" },
-    { name = "fiki", git = "https://github.com/bakobo/fiki?subdirectory=py&rev=9ccc07f" },
-    { name = "heti", git = "ssh://git@github.com/bakobo/heti?rev=a34164d3a4c59b9370d8dd77aac9735191e3e4fc" },
+    { name = "fiki", git = "https://github.com/bakobo/fiki?subdirectory=py&rev=e3173da115bad1e3f45e08096c5991c89ccd0c7b" },
+    { name = "heti", git = "ssh://git@github.com/bakobo/heti?rev=94f096b240b2ec3983d0080f0fb68a68ded4c72e" },
     { name = "waitress" },
 ]
 

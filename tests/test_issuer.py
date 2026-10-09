@@ -156,20 +156,26 @@ def test_revoking_the_same_credential_twice_is_hetis_refusal_untranslated(issuer
     assert not caught.value.code.startswith(errors.REVOCATION_REFUSED.code)
 
 
-def test_only_the_registrys_most_recent_credential_can_be_revoked(issuer, claimant):
-    """~2qdq, asserted rather than described, so the day heti fixes it this test says so.
+def test_a_registry_that_has_issued_twice_can_revoke_the_first(issuer, claimant):
+    """Revocation is per credential, not per registry head (heti 56ab0a5).
 
-    heti compares the SAID against the registry's single head, so a registry that has issued twice
-    refuses the first as though it were never issued. merti does NOT work around this: no
-    reordering, no retry, no revoking the newest instead. When heti lands per-credential
-    revocation this test will fail, and that failure is the signal to delete it and the tick.
+    heti once compared the SAID against the registry's single head, so the older of two
+    credentials was refused as never issued (closed tick 2qdq). It now walks the settled TEL for
+    the last event naming the credential. The repeat is the proof that the first revocation landed
+    on the first credential: heti refuses it as already revoked, not as never issued. The second credential still revokes,
+    so ending the first did not end it too.
     """
     first = issuer.issue(aid=claimant.aid, address="alice@example.com",
                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
-    issuer.issue(aid=claimant.aid, address="bob@example.com",
-                 expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
-    with pytest.raises(BakoboError):
+    second = issuer.issue(aid=claimant.aid, address="bob@example.com",
+                          expires=datetime(2026, 10, 11, tzinfo=timezone.utc))
+    from heti.anchored.produce.errors import ALREADY_REVOKED
+
+    assert issuer.revoke(said=first.said) is None
+    with pytest.raises(BakoboError) as caught:
         issuer.revoke(said=first.said)
+    assert caught.value.code == ALREADY_REVOKED.code
+    assert issuer.revoke(said=second.said) is None
 
 
 def test_two_issuances_from_one_facet_are_named_apart(issuer, claimant):

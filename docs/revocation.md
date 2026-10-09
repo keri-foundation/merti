@@ -1,6 +1,6 @@
 # Revoking a credential merti issued
 
-merti can end a credential it caused to be issued. This is the operator's guide to doing it, and to the two limits that ship with it. The reasoning behind the shape is `this.i` @ybglap6e; this file is how to use it.
+merti can end a credential it caused to be issued. This is the operator's guide to doing it, and to the limit that ships with it. The reasoning behind the shape is `this.i` @ybglap6e; this file is how to use it.
 
 ## There is no route, and that is deliberate
 
@@ -28,7 +28,7 @@ A revocation **publishes and does not convey**. It is complete when its TEL even
 
 If you want to tell a holder anyway, that is your own channel and your own decision. Note that merti's channel to a holder is the email address the credential is *about*, which may be exactly the thing they lost.
 
-## Limit one: the grant is scoped by verb, not by object
+## The limit: the grant is scoped by verb, not by object
 
 imbu's authority grid grants `destroy commitment`, not `destroy this credential`. A controller holding it can end **any** credential that imbu instance ever issued, not only the ones merti caused (imbu tick `4hgf`).
 
@@ -41,10 +41,7 @@ imbu serve <profile> --issuer <aid> --registry <name> --schema <said> \
 
 A `merti revoke` against that instance gets a 403 and says so. If this merti is meant to revoke, add `destroy commitment` to the grant — and understand that you are handing it every credential that instance issued. That is survivable while one imbu instance issues one credential type for one consumer, which is merti's deployment shape. It stops being survivable the day an instance serves two consumers.
 
-## Limit two: only the registry's most recent credential can be revoked today
+## Any credential the registry attests can be revoked
 
-heti compares the SAID against the registry's single head, so a registry that has issued twice refuses to revoke the first as though it were never issued (merti tick `2qdq`, imbu tick `5zht`). This is a heti defect, not an imbu or merti one.
+A registry that has issued many credentials can revoke any of them, not only its most recent. heti reads the credential's own state off the settled TEL rather than the registry's head (heti `56ab0a5`). Until that fix heti refused the older of two credentials as never issued (merti tick `2qdq`, imbu tick `5zht`, both closed). `tests/test_issuer.py::test_a_registry_that_has_issued_twice_can_revoke_the_first` holds it in place.
 
-**merti does not work around it.** There is no reordering, no retry, and no revoking the newest instead — a revocation that silently ended the wrong credential would be worse than one that refuses. heti's refusal travels out as heti wrote it.
-
-The practical consequence for now: plan on one registry per credential you may need to revoke, or wait for heti to land per-credential revocation. `tests/test_issuer.py::test_only_the_registrys_most_recent_credential_can_be_revoked` asserts the current behaviour, so the day heti fixes it that test fails and this section comes out.

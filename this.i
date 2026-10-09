@@ -455,7 +455,7 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             serves two.
             And heti's `Registry.revoke` compares the SAID against the registry's single head, so a
             registry that has issued twice refuses to revoke the first as though it were never
-            issued (~2qdq, imbu ~5zht). merti is built for per-credential revocation and does NOT
+            issued (merti tick 2qdq, imbu tick 5zht). merti is built for per-credential revocation and does NOT
             work around this: there is no "revoke the newest instead", no reordering, and no
             retry. heti's refusal travels out as heti wrote it. Rejected papering over it so the
             verb appears to work: a revocation that silently ends the wrong credential is worse
@@ -466,6 +466,15 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
             has a narrower proof than it looks like it has. It ships anyway because the shape is
             what is being decided — where revocation is reachable from, and what it returns — and
             that shape does not change when heti's limit lifts.
+            THE SECOND LIMIT HAS LIFTED, 2026-10-09. heti 56ab0a5 revokes by the credential's own
+            state on the settled TEL instead of the registry's head. merti now pins heti 94f096b on
+            main, which carries it, and so does imbu's heti pin, 75de363. The paragraph above is
+            the record of what was true when this decision was made, and the present tense in it
+            is no longer current. The shape did not change, as predicted:
+            no adapter code moved, only the descriptions of the limit. The tripwire test that
+            asserted the old refusal is gone, and in its place a test issues twice from one
+            registry, revokes the first, and proves it was the first that ended. Both ticks are
+            closed. The first limit, imbu's verb-scoped grant, stands.
 
     The prototype is the real state machine with fake edges = decision:
       id: 5ao43h
