@@ -1,11 +1,11 @@
 {
   "contract": "imbu-issuances",
-  "revision": 2,
-  "stated": "2026-09-21",
+  "revision": 3,
+  "stated": "2026-10-13",
   "supersedes": {
-    "revision": 1,
-    "stated": "2026-09-12",
-    "what_changed": "Three things. (1) merti moved from heti's KERI dialect of RFC 9421 to plain RFC 9421 as bakobo/fiki produces it, so the whole `signing` block is restated. Revision 1's `why_not_plain_rfc9421` asserted that imbu refuses a valid plain RFC 9421 signature; that was true when written and imbu's this.i @53rtolqu made it false, which is what prompted this revision (imbu tick 6mm4). (2) Each issuance case's `body_requires` gained `said`, because merti now depends on the credential's name coming back rather than merely tolerating it. imbu already answers with one and asserted that `body_requires` is a floor and not a ceiling, so nothing imbu does has to change for this half. (3) /v1/imbu/revocations moved out of `not_used` and into `routes`, because merti now calls it. `refusal_envelope` is untouched, and it covers the new route as it covers the old one.",
+    "revision": 2,
+    "stated": "2026-09-21",
+    "what_changed": "One thing. Each issuance case's recipient was 42 characters, which is not a KERI identifier: an E-coded prefix is 44. imbu accepted it because its issuance route checked nothing about the recipient, and that was a defect rather than a tolerance (imbu tick 6ved: a signed request naming 44 'A' characters minted a credential and a grant for an identifier no holder can control). imbu's this.i @8kxwdxhx now refuses, at the door, any recipient that is not a CESR prefix keripy would accept, so the fixture is restated as a 44-character E-coded AID. Nothing merti sends at runtime changes: merti names the AID its ceremony bound itself to, and a real one already passes.",
     "how_to_read_a_revision": "A revision moves the sha256 that imbu's vendored copy pins, so imbu must land a matching commit. Neither side revises this file alone (dev/standards/contracts.md)."
   },
   "consumer": "bakobo/merti",
@@ -63,7 +63,7 @@
       "why": "The only issuance merti performs today. imbu names the schema, the registry and the issuing facet; merti names the recipient and builds the attributes.",
       "request": {
         "body": {
-          "recipient": "EClaimantAidTheCeremonyBoundItselfTo000000",
+          "recipient": "EClaimantAidTheCeremonyBoundItselfTo00000000",
           "attributes": {
             "res": "mailto:alice@example.com",
             "be": 40,
@@ -89,7 +89,7 @@
       "why": "A ceremony with no covering note should not have to send an empty string to say so. imbu's own resource docstring states this, so merti relies on it.",
       "request": {
         "body": {
-          "recipient": "EClaimantAidTheCeremonyBoundItselfTo000000",
+          "recipient": "EClaimantAidTheCeremonyBoundItselfTo00000000",
           "attributes": {
             "res": "mailto:bob@example.com",
             "be": 40,
