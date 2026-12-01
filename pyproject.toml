@@ -24,15 +24,13 @@ dependencies = [
     # a version negotiation — the same trap bakobo-errors carries above. Moving the heti pin means
     # moving this one to match in the same breath.
     "fiki @ git+https://github.com/bakobo/fiki@e3173da115bad1e3f45e08096c5991c89ccd0c7b#subdirectory=py",
-    # SSH because heti is private and every Bakobo developer already has SSH keys, so a fresh
-    # clone needs no credential setup. CI has no SSH key and instead rewrites this to an HTTPS
-    # URL carrying a Bakobo Dependency Reader token (.github/workflows/ci.yml).
+    # Pinned by commit over HTTPS, so a fresh clone needs no credential setup.
     #
     # keripy is deliberately *not* pinned here, unlike witness, which pins it because it imports
     # keri directly. merti reaches CESR only through heti's verbs, so letting the pin arrive
     # transitively is what makes a divergence between the two impossible rather than merely
     # forbidden by a comment.
-    "heti @ git+ssh://git@github.com/bakobo/heti@94f096b240b2ec3983d0080f0fb68a68ded4c72e",
+    "heti @ git+https://github.com/keri-foundation/heti@5104abf5ff0880fae990183d40d32fa6914e59e5",
     "falcon",
     "waitress",
 ]

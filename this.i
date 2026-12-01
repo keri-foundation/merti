@@ -23,10 +23,8 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
     Infrastructure and dogfood, not a product = decision:
       id: ib23aw
       why: >
-        merti is not a product and deliberately does not
-        open as a product concept or run the discovery gauntlet (founder disposition,
-        2026-08-30). Its purposes are to learn and to make better ecosystem demos. Rejected framing
-        it as a product: demand for a Bakobo-issued
+        merti is infrastructure and dogfood: its purposes are to learn and to make better ecosystem
+        demos (decided 2026-08-30). Rejected framing it as a product: demand for a Bakobo-issued
         proof-of-control credential is unevidenced, and pretending otherwise would import a
         justification burden that buys nothing here. Accepted tradeoff: with no external user,
         nothing external forces the scope to stay honest, so the discipline has to come from the
@@ -56,7 +54,7 @@ Issue credentials for ceremonies an automated oracle can judge = goal:
         @3pszqp: verification plus business logic is a different verb with a different owner), and
         merti is entirely policy — which ceremony proves what, at which assurance, on what terms.
         Rejected adding the ceremony machinery to heti as a module: it would put the first policy
-        into a library whose recorded doctrine excludes policy, which is the argument bakobo/arf-interop
+        into a library whose recorded doctrine excludes policy, which is the argument arf-interop
         already made for its own separation. Rejected building on imbu, the closest relative and the
         eventual home for the admission half: imbu's challenge verdict cannot yet be satisfied
         (imbu tick 2m23), and it was private when this was decided, while merti wants to be visible to the ecosystem it

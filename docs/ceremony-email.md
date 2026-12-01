@@ -1,6 +1,6 @@
 # Ceremony walkthrough — email proof of control
 
-**Status:** design input, not a description of anything that exists. This is beat one of the rhythm recorded in `this.i` `@zwvdsj`: the human flow is written and argued with before the intent that constrains it. Revised 2026-08-31 after the first-timer and human-surface panel; the findings and what was done with each are in [`reviews/2026-08-31-ceremony-walkthrough/`](../reviews/2026-08-31-ceremony-walkthrough).
+**Status:** design input, not a description of anything that exists. This is beat one of the rhythm recorded in `this.i` `@zwvdsj`: the human flow is written and argued with before the intent that constrains it. Revised 2026-08-31 after a first-timer and human-surface review panel.
 
 **What the ceremony proves:** that whoever controls the identifier you gave me could also read a message I sent to the address you claimed. It proves nothing about who you are, and nothing about whether the address belongs to you in any legal sense. Those limits are the credential's whole meaning, so the copy has to carry them without a wall of text.
 
@@ -18,7 +18,7 @@ Both are terms of art from KERI, and neither is explained anywhere the reader ha
 
 This section exists because the review lens that grades a built surface asks how well it serves someone who can get through it, and never asks what that person had to already have. For this ceremony the honest answer is uncomfortable, and hiding it until step four would be the cost-shifting the brand essence refuses.
 
-You need two capabilities, not two products: something that can **sign with your AID's keys**, and something that can **receive a credential** — accept an IPEX grant, which the tooling usually calls an *admit*. A keripy script, a signify-based tool, or a wallet all qualify. Bakobo runs [heti](https://github.com/bakobo/heti) for both, and heti is a private repo today (`this.i` `@qy4is7`), so it is not something a stranger can go and install.
+You need two capabilities, not two products: something that can **sign with your AID's keys**, and something that can **receive a credential** — accept an IPEX grant, which the tooling usually calls an *admit*. A keripy script, a signify-based tool, or a wallet all qualify. Bakobo runs [heti](https://github.com/keri-foundation/heti) for both. heti is a library rather than a wallet, so it is not something a stranger can just install and use.
 
 There is no browser-only path in tranche one. You will leave this page twice: once to sign a challenge, once to receive what I issue.
 

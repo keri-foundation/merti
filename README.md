@@ -1,14 +1,16 @@
 # merti
 
-[![CI](https://github.com/bakobo/merti/actions/workflows/ci.yml/badge.svg)](https://github.com/bakobo/merti/actions/workflows/ci.yml)
+[![CI](https://github.com/keri-foundation/merti/actions/workflows/ci.yml/badge.svg)](https://github.com/keri-foundation/merti/actions/workflows/ci.yml)
 
 *Issue credentials for ceremonies an automated oracle can judge.*
+
+> **Incubating.** merti was developed at [Bakobo](https://bakobo.com) for contribution to the KERI Foundation, and is published here under Apache-2.0. It is a prototype, its interfaces may change, and it is not meant to issue credentials anyone relies on yet. It builds on [heti](https://github.com/keri-foundation/heti) for KERI/ACDC issuance and verification. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
 
 merti is a service where a party binds a credential to an AID it controls by passing a ceremony software can judge on its own: prove you can read this email, write this DNS record, answer this challenge. What is actually being built is the ceremony-independent frame — bind an AID, accept terms, present evidence, receive an ACDC — so that the second credential type is a plugin rather than a project.
 
 It is **infrastructure and dogfood, not a product**. It exists to learn, and to make better demos in the ecosystem. That means the verify side and the holder's import path matter as much as issuance: a credential nobody can receive cannot be shown to anyone.
 
-> **Status: a prototype on fakes.** The email proof-of-control ceremony runs end to end — resolve, challenge, address, code, terms, issue — but every adapter behind it is a fake. Nothing verifies a real signature, sends real mail, or issues a real credential. See [`this.i`](this.i) `@t53nhw` and `@5ao43h` for why that is the order.
+> **Status: a prototype on fakes.** The email proof-of-control ceremony runs end to end — resolve, challenge, address, code, terms, issue — but by default the adapters behind it are fakes: it verifies no real signature and sends no real mail. The real adapters over heti exist and are exercised by the demo and the gated oracle below. See [`this.i`](this.i) `@t53nhw` and `@5ao43h` for why that is the order.
 
 ## From a fresh clone to passing tests
 
@@ -69,8 +71,6 @@ The fake identifier port accepts the literal string `signed:<the bytes you were 
 | [`this.i`](this.i) | The intent tree — the source of truth for why this repo is built the way it is. Read it before designing anything. |
 | [`docs/ceremony-email.md`](docs/ceremony-email.md) | The email proof-of-control walkthrough: the flow in the words the person reads, what they need before step one, and where it breaks. |
 | [`docs/revocation.md`](docs/revocation.md) | How an operator ends a credential merti issued, and the limit that ships with it — imbu grants `destroy` by verb rather than by credential. |
-| [`docs/initiative.md`](docs/initiative.md) | The analysis merti came out of: which of `bakobo/schema`'s credential types an oracle can judge, which belong to somebody else, the later phases, and what the dogfood buys them. |
-| [`reviews/`](reviews) | Permanent review records, one directory per run. |
 | `src/merti/ceremony.py` | The state machine. Everything the person walks, and nothing about email. |
 | `src/merti/ports.py` | The three seams — identifiers, mailer, issuer — shaped to heti's real signatures. |
 | `src/merti/oobi.py` | What an OOBI looks like, in one place, so the ceremony and both adapters cannot read one differently. |
@@ -88,7 +88,6 @@ It has paid for itself twice. Reading heti to answer two questions the walkthrou
 
 ## Related repos
 
-- [`../heti`](https://github.com/bakobo/heti) — the substrate: key state, signed-request verification, registries, issuance, IPEX. merti consumes it and is not part of it. Not a dependency yet; see `this.i` `@t53nhw`.
+- [`../heti`](https://github.com/keri-foundation/heti) — the substrate: key state, signed-request verification, registries, issuance, IPEX. merti consumes it and is not part of it.
 - [`../schema`](https://github.com/bakobo/schema) — where the credential schemas and their governance frameworks live, including `proof-of-control`, whose ceremony this repo implements first.
 - [`../fiki`](https://github.com/bakobo/fiki) — RFC 9421 request signing with a bare Ed25519 key as the identifier, no KERI dependencies. merti signs imbu's control plane with it (`this.i` `@6vwwglyb`).
-- [`../dev`](https://github.com/bakobo/dev) — the engineering standards and the review panel, including the `first-timer` lens this repo's rhythm depends on.
