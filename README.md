@@ -4,7 +4,7 @@
 
 *Issue credentials for ceremonies an automated oracle can judge.*
 
-> **Incubating.** merti was developed at [Bakobo](https://bakobo.com) for contribution to the KERI Foundation, and is published here under Apache-2.0. It is a prototype, its interfaces may change, and it is not meant to issue credentials anyone relies on yet. It builds on [heti](https://github.com/keri-foundation/heti) for KERI/ACDC issuance and verification. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
+> **Prototype.** merti is published under Apache-2.0. Its interfaces may change, and it is not meant to issue credentials anyone relies on yet. It builds on [heti](https://github.com/keri-foundation/heti) for KERI/ACDC issuance and verification. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
 
 merti is a service where a party binds a credential to an AID it controls by passing a ceremony software can judge on its own: prove you can read this email, write this DNS record, answer this challenge. What is actually being built is the ceremony-independent frame — bind an AID, accept terms, present evidence, receive an ACDC — so that the second credential type is a plugin rather than a project.
 
