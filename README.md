@@ -1,6 +1,7 @@
 # merti
 
 [![CI](https://github.com/keri-foundation/merti/actions/workflows/ci.yml/badge.svg)](https://github.com/keri-foundation/merti/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/keri-foundation/merti/actions/workflows/codeql.yml/badge.svg)](https://github.com/keri-foundation/merti/actions/workflows/codeql.yml)
 
 *Issue credentials for ceremonies an automated oracle can judge.*
 
