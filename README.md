@@ -30,17 +30,10 @@ uv run merti demo --address you@example.com
 
 That mints an issuer AID, opens a registry, issues a schema-validated ACDC and builds an IPEX grant, then prints the credential. No network, no email account, no keys. It fakes the claimant's signature and prints the mail instead of sending it, and says so in its own output — the identifier adapter resolves a claimant by *fetching their OOBI*, so an AID minted in that process is exactly what it cannot read.
 
-To make that half real too, stand up a throwaway witness pool with [`bakobo/witness`](https://github.com/bakobo/witness) and run the gated oracle, which walks the whole ceremony with nothing faked but the mail:
+To make that half real too, run the gated oracle against a witness pool of your own. It needs three witnesses that will receipt a fresh AID and serve its OOBI; set `MERTI_POOL_OOBIS` to their OOBIs, as `tests/test_pool_oracle.py` describes, and it walks the whole ceremony with nothing faked but the mail.
 
 ```sh
-cd ../witness && docker build -t witness:dev .
-WITNESS_IMAGE=witness:dev uv run witness pool up --name merti --count 3 --seed merti-lab
-uv run witness pool manifest --name merti --format json      # the OOBIs
-
-cd ../merti
 MERTI_POOL_OOBIS="<oobi>,<oobi>,<oobi>" uv run pytest tests/test_pool_oracle.py -s
-
-cd ../witness && uv run witness pool down --name merti
 ```
 
 It skips without that variable, so `uv run pytest` stays hermetic. `--seed` makes the pool's AIDs and OOBIs reproducible, so the command line outlives the pool it was written against.
