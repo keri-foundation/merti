@@ -2,26 +2,15 @@
 
 **Gated, and slow, and the only test here that proves the thing merti is for.** Every other test
 either fakes the claimant or fakes the issuer. This one stands the ceremony up against real
-witnesses: a claimant AID that keripy incepted and three containers receipted, resolved by merti
+witnesses: a claimant AID that keripy incepted and three witnesses receipted, resolved by merti
 fetching its OOBI over HTTP, with signatures keripy actually made and a credential heti actually
 issued. The mail is printed, because reading an inbox is not part of the ceremony — merti sends a
 code and a person types it back.
 
-It needs a witness pool, which needs Docker, so it skips unless pointed at one. That gate follows
-``bakobo/witness``'s own convention for its image oracles rather than inventing a second one::
+It needs a witness pool of your own, so it skips unless pointed at one: three witnesses that will
+receipt a fresh AID and serve its OOBI, named by their OOBIs::
 
-    cd ../witness
-    docker build -t witness:dev .
-    WITNESS_IMAGE=witness:dev uv run witness pool up --name merti --count 3 --seed merti-lab
-    uv run witness pool manifest --name merti --format json
-
-    cd ../merti
     MERTI_POOL_OOBIS="<oobi>,<oobi>,<oobi>" uv run pytest tests/test_pool_oracle.py -s
-
-    cd ../witness && uv run witness pool down --name merti
-
-``--seed`` is worth using: a seeded pool gives the same AIDs and OOBIs every run, so the command
-line above outlives the pool it was written against.
 """
 
 import asyncio
